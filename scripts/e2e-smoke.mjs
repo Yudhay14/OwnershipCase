@@ -390,13 +390,15 @@ await page.waitForFunction(() => document.querySelectorAll("table tbody tr").len
 
 check("GAP Total = 3", (await readMetric("Total GAP", "3")) === "3");
 check("GAP Done CO = 2", (await readMetric("Done CO", "2")) === "2");
-check("GAP Belum CO = 0", (await readMetric("Belum CO", "0")) === "0");
-check("GAP CO Tidak Sesuai = 1", (await readMetric("CO Tidak Sesuai", "1")) === "1");
+// C101 BIASA hanya Direction Inbound: acuan ketemu tapi tanpa Outbound/Attempt.
+check("GAP Belum CO = 1", (await readMetric("Belum CO", "1")) === "1");
+check("GAP CO Tidak Sesuai = 0", (await readMetric("CO Tidak Sesuai", "0")) === "0");
 
 const gapRowsText = (await page.locator("table tbody tr").allInnerTexts()).join(" \n ");
 check("GAP table shows a Done CO row", gapRowsText.includes("Done CO"));
-check("GAP table shows a CO Tidak Sesuai row", gapRowsText.includes("CO Tidak Sesuai"));
+check("GAP table shows a Belum CO row", gapRowsText.includes("Belum CO"));
 check("GAP table keeps the CASE_ID text", gapRowsText.includes("6281234567890123"));
+check("GAP table shows the GAP CO value", gapRowsText.includes("Outbound"));
 
 const [gapDownload] = await Promise.all([
   page.waitForEvent("download", { timeout: 15000 }),
@@ -415,9 +417,36 @@ const gapHeader = XLSX.utils
   .sheet_to_json(gapBook.Sheets[gapBook.SheetNames[0]], { header: 1, raw: true })[0]
   .map(String);
 check(
-  "GAP export appends Result and Keterangan",
-  gapHeader.slice(-2).join("|") === "Result|Keterangan",
+  "GAP export appends Result, Keterangan and GAP CO",
+  gapHeader.slice(-3).join("|") === "Result|Keterangan|GAP CO",
   gapHeader.join("|")
+);
+check(
+  "GAP export has no __EMPTY columns",
+  gapHeader.every((header) => !/^__EMPTY/i.test(header)),
+  gapHeader.join("|")
+);
+
+const gapData = XLSX.utils.sheet_to_json(gapBook.Sheets[gapBook.SheetNames[0]], { defval: "" });
+const gapWctRow = gapData.find((row) => String(row.CASE_ID) === "6281234567890123");
+const gapBiasaRow = gapData.find((row) => String(row.CASE_ID) === "C100");
+check(
+  "GAP CO column shows Outbound for the WCT row",
+  Boolean(gapWctRow) && gapWctRow["GAP CO"] === "Outbound",
+  String(gapWctRow && gapWctRow["GAP CO"])
+);
+check(
+  "GAP CO column shows Outbound for the BIASA Done CO row",
+  Boolean(gapBiasaRow) && gapBiasaRow["GAP CO"] === "Outbound",
+  String(gapBiasaRow && gapBiasaRow["GAP CO"])
+);
+const gapBiasaInbound = gapData.find((row) => String(row.CASE_ID) === "C101");
+check(
+  "GAP CO column shows Inbound for the BIASA Belum CO row",
+  Boolean(gapBiasaInbound) &&
+    gapBiasaInbound["GAP CO"] === "Inbound" &&
+    gapBiasaInbound.Result === "Belum CO",
+  `${gapBiasaInbound && gapBiasaInbound["GAP CO"]} / ${gapBiasaInbound && gapBiasaInbound.Result}`
 );
 const gapArchive = unzipSync(new Uint8Array(readFileSync(gapSaved)));
 check(

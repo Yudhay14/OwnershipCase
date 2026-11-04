@@ -20,7 +20,7 @@ const STEPS = [
   {
     icon: Play,
     title: 'Klik "1. Proses Data"',
-    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Result dan Keterangan. Data GAP ditampilkan apa adanya.",
+    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Result, Keterangan, dan GAP CO. Data GAP ditampilkan apa adanya.",
   },
   {
     icon: Download,
@@ -30,8 +30,9 @@ const STEPS = [
 ];
 
 const RULES = [
-  "BIASA: Case ID dicocokkan dengan Title file SC; Direction harus Outbound agar Done CO.",
+  "BIASA: Case ID dicocokkan dengan Title file SC; Direction wajib memuat Outbound/Attempt agar Done CO. Bila tidak ada, baris terbaca Belum CO dengan GAP CO Inbound.",
   "WCT: Case ID 16 digit dicocokkan dengan Title file WCT; Case Type harus Interaction Ticket agar Done CO.",
+  "WCT: Title (kolom F) file WCT wajib memuat kata Outbound atau Attempt. Hasilnya ditulis di kolom GAP CO: Outbound / Attempt untuk Done CO, Inbound untuk Belum CO (termasuk typo).",
   "Tanpa REASON ID, validasi memakai kecocokan Case ID dan Direction / Case Type.",
   "Jika Case ID tidak ditemukan, baris dianggap Belum CO.",
   "Jika Case ID ditemukan tetapi Direction / Case Type tidak sesuai, baris menjadi CO Tidak Sesuai.",

@@ -15,8 +15,19 @@ import { freezeHeaderRow } from "./xlsxFreeze.js";
 
 export const GAP_EXPORT_FILENAME = "Hasil_Proses_GAP_CO.xlsx";
 
-/** Kolom tambahan yang ditulis sistem di sebelah kanan data GAP. */
-export const GAP_RESULT_KEYS = ["Result", "Keterangan"];
+/** Kolom hasil tambahan yang ditulis sistem di sebelah kanan data GAP. */
+export const GAP_CO_KEY = "GAP CO";
+export const GAP_RESULT_KEYS = ["Result", "Keterangan", GAP_CO_KEY];
+
+/** Isi kolom GAP CO: hasil pembacaan Title file WCT. */
+export const GAP_CO_LABELS = {
+  outbound: "Outbound",
+  attempt: "Attempt",
+  inbound: "Inbound",
+};
+
+const GAP_CO_TITLE_INVALID = "Title WCT tidak mengandung Outbound/Attempt";
+const GAP_CO_DIRECTION_INVALID = "Direction tidak memuat Outbound/Attempt";
 
 export const GAP_RESULT_LABELS = {
   done: "Done CO",
@@ -62,6 +73,41 @@ export function cleanCaseId(value) {
   return String(value ?? "").trim();
 }
 
+/** Hasil evaluasi satu baris: Result + Keterangan + kolom GAP CO. */
+function gapResult(Result, Keterangan, gapCo = "") {
+  return { Result, Keterangan, [GAP_CO_KEY]: gapCo };
+}
+
+/**
+ * Isi kolom GAP CO dari teks acuan: Title file WCT (kolom F) untuk baris WCT,
+ * Direction file SC untuk baris BIASA. Teks wajib memuat kata "Outbound" atau
+ * "Attempt"; selain itu - termasuk typo seperti "Outboun" / "Attemp" - dianggap
+ * Inbound sehingga CO tidak sah.
+ */
+export function titleGapCo(title) {
+  const text = String(title ?? "");
+  if (/outbound/i.test(text)) return GAP_CO_LABELS.outbound;
+  if (/attempt/i.test(text)) return GAP_CO_LABELS.attempt;
+  return GAP_CO_LABELS.inbound;
+}
+
+const EMPTY_HEADER_KEY = /^__EMPTY(_\d+)?$/i;
+
+/**
+ * SheetJS menamai kolom tanpa header "__EMPTY", "__EMPTY_1", ... Kolom seperti
+ * itu tidak dibutuhkan, jadi dibuang sebelum data ditampilkan maupun diexport.
+ */
+export function stripEmptyColumns(rows) {
+  return (rows || []).map((row) => {
+    const cleaned = {};
+    for (const [key, value] of Object.entries(row)) {
+      if (EMPTY_HEADER_KEY.test(key)) continue;
+      cleaned[key] = value;
+    }
+    return cleaned;
+  });
+}
+
 /* ------------------------------------------------------------------- index */
 
 export function buildSCIndex(rows) {
@@ -98,38 +144,33 @@ export function evaluateRow(row, scIndex, wctIndex) {
   const reasonRaw = getValue(row, ["REASON ID", "Reason ID", "REASON", "Reason"]);
   const reason = clean(reasonRaw);
 
-  // Pertahankan validasi lama ketika file masih punya kolom REASON ID.
+  // Pertahankan perbandingan REASON ID lama selama kolomnya masih ada.
   if (kategori === "BIASA" || (kategori === "" && id.startsWith("C"))) {
     const matches = scIndex[id];
-    if (!matches) return { Result: "Belum CO", Keterangan: "Case ID tidak ditemukan" };
-    let found = false;
+    if (!matches) return gapResult("Belum CO", "Case ID tidak ditemukan");
+
+    // Case ID ditemukan: Direction (acuan BIASA) wajib memuat Outbound/Attempt.
+    // Tanpa kata itu - bukan hanya typo - baris terbaca Belum CO.
+    let candidate = null;
+    let keywordMatch = null;
     let reasonMatch = false;
     for (const match of matches) {
       const reasonSC = clean(
         `${match["Reason 1"] || ""} ${match["Reason 2"] || ""} ${match["Reason 3"] || ""}`
       );
       const direction = String(match.Direction || "").trim();
-      if (reason) {
-        if (reasonSC === reason) {
-          reasonMatch = true;
-          if (direction === "Outbound") {
-            found = true;
-            break;
-          }
-        }
-      } else if (direction === "Outbound") {
-        found = true;
+      const reasonOk = reason ? reasonSC === reason : true;
+      if (reason && reasonOk) reasonMatch = true;
+      if (!reasonOk) continue;
+      candidate ??= match;
+      if (titleGapCo(direction) !== GAP_CO_LABELS.inbound) {
+        keywordMatch = match;
         break;
       }
     }
-    if (found) return { Result: "Done CO", Keterangan: "OK" };
-    if (reason) {
-      return {
-        Result: "CO Tidak Sesuai",
-        Keterangan: reasonMatch ? "Direction bukan Outbound" : "Reason ID berbeda",
-      };
-    }
-    return { Result: "CO Tidak Sesuai", Keterangan: "Direction bukan Outbound" };
+    if (keywordMatch) return gapResult("Done CO", "OK", titleGapCo(keywordMatch.Direction));
+    if (candidate) return gapResult("Belum CO", GAP_CO_DIRECTION_INVALID, GAP_CO_LABELS.inbound);
+    return gapResult("CO Tidak Sesuai", "Reason ID berbeda");
   }
 
   // Cabang WCT. Export Ownership Digital tidak punya REASON ID, jadi validasi
@@ -137,48 +178,59 @@ export function evaluateRow(row, scIndex, wctIndex) {
   // perbandingan reason lama tetap dijalankan.
   if (kategori === "WCT" || (kategori === "" && /^\d{15,}$/.test(id))) {
     const matches = wctIndex[id];
-    if (!matches) return { Result: "Belum CO", Keterangan: "Case ID tidak ditemukan" };
-    let found = false;
+    if (!matches) return gapResult("Belum CO", "Case ID tidak ditemukan");
+
+    // Validasi lama (Case Type + REASON ID bila ada) dijalankan dulu, lalu Title
+    // WCT dicek ulang: hanya "Attempt"/"Outbound" yang membuat CO sah.
+    let candidate = null;
+    let titleMatch = null;
     let reasonMatch = false;
+    let gapCo = "";
     for (const match of matches) {
       const reasonWCT = clean(match["Case Service Type"]);
       const caseType = String(match["Case Type"] || "").trim();
-      if (reason) {
-        if (reasonWCT === reason) {
-          reasonMatch = true;
-          if (caseType === "Interaction Ticket") {
-            found = true;
-            break;
-          }
-        }
-      } else if (caseType === "Interaction Ticket") {
-        found = true;
+      const reasonOk = reason ? reasonWCT === reason : true;
+      if (reason && reasonOk) reasonMatch = true;
+      if (!reasonOk) continue;
+      gapCo ||= titleGapCo(match.Title);
+      if (caseType !== "Interaction Ticket") continue;
+      candidate ??= match;
+      if (titleGapCo(match.Title) !== GAP_CO_LABELS.inbound) {
+        titleMatch = match;
         break;
       }
     }
-    if (found) return { Result: "Done CO", Keterangan: "OK" };
+    if (titleMatch) return gapResult("Done CO", "OK", titleGapCo(titleMatch.Title));
+    if (candidate) return gapResult("Belum CO", GAP_CO_TITLE_INVALID, GAP_CO_LABELS.inbound);
     if (reason) {
-      return {
-        Result: "CO Tidak Sesuai",
-        Keterangan: reasonMatch ? "Case Type bukan Interaction Ticket" : "Reason ID berbeda",
-      };
+      return gapResult(
+        "CO Tidak Sesuai",
+        reasonMatch ? "Case Type bukan Interaction Ticket" : "Reason ID berbeda",
+        reasonMatch ? gapCo : ""
+      );
     }
-    return { Result: "CO Tidak Sesuai", Keterangan: "Case Type bukan Interaction Ticket" };
+    return gapResult("CO Tidak Sesuai", "Case Type bukan Interaction Ticket", gapCo);
   }
 
   // Fallback untuk baris tak terduga / format lama.
-  if (id.startsWith("C")) return { Result: "Belum CO", Keterangan: "Case ID tidak ditemukan" };
-  if (/^\d{15,}$/.test(id)) return { Result: "Belum CO", Keterangan: "Case ID tidak ditemukan" };
-  return { Result: "Belum CO", Keterangan: "Format Case ID tidak dikenali" };
+  if (id.startsWith("C")) return gapResult("Belum CO", "Case ID tidak ditemukan");
+  if (/^\d{15,}$/.test(id)) return gapResult("Belum CO", "Case ID tidak ditemukan");
+  return gapResult("Belum CO", "Format Case ID tidak dikenali");
 }
 
 /* -------------------------------------------------------------- processing */
 
-/** Menilai seluruh baris GAP. Setiap baris = data GAP apa adanya + Result + Keterangan. */
+/**
+ * Menilai seluruh baris GAP. Setiap baris = data GAP apa adanya (tanpa kolom
+ * "__EMPTY") + Result + Keterangan + GAP CO.
+ */
 export function processGapRows({ gapRows, scRows, wctRows }) {
   const scIndex = buildSCIndex(scRows || []);
   const wctIndex = buildWCTIndex(wctRows || []);
-  return (gapRows || []).map((row) => ({ ...row, ...evaluateRow(row, scIndex, wctIndex) }));
+  return stripEmptyColumns(gapRows).map((row) => ({
+    ...row,
+    ...evaluateRow(row, scIndex, wctIndex),
+  }));
 }
 
 /** Ringkasan untuk kartu metrik. */
@@ -227,7 +279,8 @@ export async function readSheetRows(file) {
 
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error("Sheet pertama tidak ditemukan");
-  return XLSX.utils.sheet_to_json(sheet, { raw: false, defval: "" });
+  // Kolom tanpa header ("__EMPTY", "__EMPTY_1", ...) tidak ikut ditampilkan.
+  return stripEmptyColumns(XLSX.utils.sheet_to_json(sheet, { raw: false, defval: "" }));
 }
 
 /* ------------------------------------------------------------------- export */
@@ -250,11 +303,12 @@ const CELL_STYLE = {
 
 /**
  * Membangun isi file hasil (tanpa efek samping, bisa diuji di Node).
- * Kolom mengikuti data GAP apa adanya lalu Result + Keterangan - sama seperti
- * `XLSX.utils.json_to_sheet(window.finalData)` di GAPCO_v2.html.
+ * Kolom mengikuti data GAP apa adanya lalu Result + Keterangan + GAP CO - sama
+ * seperti `XLSX.utils.json_to_sheet(window.finalData)` di GAPCO_v2.html, ditambah
+ * kolom GAP CO dan tanpa kolom "__EMPTY".
  */
 export function buildGapExportFile(finalData) {
-  const worksheet = XLSX.utils.json_to_sheet(finalData || []);
+  const worksheet = XLSX.utils.json_to_sheet(stripEmptyColumns(finalData));
 
   const range = XLSX.utils.decode_range(worksheet["!ref"] || "A1:A1");
   for (let row = range.s.r; row <= range.e.r; row += 1) {

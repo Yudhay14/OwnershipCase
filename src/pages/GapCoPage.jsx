@@ -42,13 +42,16 @@ export default function GapCoPage({ app }) {
                   Final_Checker_Distribution_Report.xlsx
                 </span>{" "}
                 hasil export dari Ownership Digital. Data ditampilkan apa adanya, lalu sistem
-                menambahkan kolom <span className="font-semibold text-slate-700">Result</span> dan{" "}
-                <span className="font-semibold text-slate-700">Keterangan</span>.
+                menambahkan kolom <span className="font-semibold text-slate-700">Result</span>,{" "}
+                <span className="font-semibold text-slate-700">Keterangan</span>, dan{" "}
+                <span className="font-semibold text-slate-700">GAP CO</span>.
                 {usesNewFormat ? (
                   <>
                     {" "}
                     File export tidak memiliki kolom REASON ID, jadi validasi memakai kecocokan Case
-                    ID dan Direction (BIASA) / Case Type Interaction Ticket (WCT).
+                    ID dan Direction (BIASA) / Case Type Interaction Ticket (WCT). Acuan BIASA
+                    (Direction) dan WCT (Title) wajib memuat kata Outbound atau Attempt agar Done CO;
+                    selain itu Belum CO dengan GAP CO Inbound.
                   </>
                 ) : null}
               </p>

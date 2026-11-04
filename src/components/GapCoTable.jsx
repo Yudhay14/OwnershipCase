@@ -1,10 +1,10 @@
 import StatusBadge from "./StatusBadge.jsx";
-import { GAP_RESULT_KEYS } from "../utils/gapco.js";
+import { GAP_RESULT_KEYS, GAP_CO_KEY } from "../utils/gapco.js";
 
 /**
  * Tabel hasil GAP CO. Kolom mengikuti data GAP apa adanya (urutan kunci dari
- * file export Ownership Digital), lalu ditutup kolom Result dan Keterangan.
- * Tabel mengisi sisa tinggi workspace dan punya scroll sendiri.
+ * file export Ownership Digital), lalu ditutup kolom Result, Keterangan, dan
+ * GAP CO. Tabel mengisi sisa tinggi workspace dan punya scroll sendiri.
  */
 
 const RESULT_VARIANT = {
@@ -38,7 +38,7 @@ export default function GapCoTable({ rows }) {
   }
 
   const baseHeaders = gapBaseHeaders(rows);
-  const minWidth = Math.max(760, baseHeaders.length * 160 + 300);
+  const minWidth = Math.max(760, baseHeaders.length * 160 + 420);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border border-line bg-white max-lg:max-h-[70vh] max-lg:min-h-[380px]">
@@ -59,6 +59,9 @@ export default function GapCoTable({ rows }) {
               </th>
               <th scope="col" className={`${TH} min-w-[190px]`}>
                 Keterangan
+              </th>
+              <th scope="col" className={`${TH} min-w-[110px]`}>
+                {GAP_CO_KEY}
               </th>
             </tr>
           </thead>
@@ -89,6 +92,13 @@ export default function GapCoTable({ rows }) {
                 <td className={`${TD} max-w-[280px] truncate text-slate-500`} title={String(row.Keterangan ?? "")}>
                   {String(row.Keterangan ?? "")}
                 </td>
+
+                <td
+                  className={`${TD} max-w-[140px] truncate text-slate-500`}
+                  title={String(row[GAP_CO_KEY] ?? "")}
+                >
+                  {String(row[GAP_CO_KEY] ?? "") || "—"}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -100,7 +110,7 @@ export default function GapCoTable({ rows }) {
           Menampilkan <span className="font-semibold text-slate-700">{rows.length}</span> baris
         </p>
         <p className="hidden text-[11px] text-slate-400 sm:block">
-          Data GAP ditampilkan apa adanya &middot; ditambah kolom Result dan Keterangan
+          Data GAP ditampilkan apa adanya &middot; ditambah kolom Result, Keterangan, dan GAP CO
         </p>
       </div>
     </div>

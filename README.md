@@ -183,11 +183,14 @@ Aturan validasi (port apa adanya dari `GAPCO_v2.html`):
 
 | Area | Aturan |
 |---|---|
-| BIASA | Case ID diawali `C`; dicocokkan dengan `Title` file SC (`/C\d+/i`); `Direction` harus **Outbound** agar Done CO |
+| BIASA | Case ID diawali `C`; dicocokkan dengan `Title` file SC (`/C\d+/i`); `Direction` harus memuat **Outbound** (atau **Attempt**) agar Done CO. Case ID ditemukan tetapi Direction tanpa kata itu - bukan hanya typo - terbaca **Belum CO** |
 | WCT | Case ID 15 digit ke atas; dicocokkan dengan `Title` file WCT (`/\d{16}/`); `Case Type` harus **Interaction Ticket** agar Done CO |
+| GAP CO (BIASA) | Kolom GAP CO diisi dari `Direction` file SC: `Outbound`/`Attempt` → isi sama + Done CO; arah lain → `Inbound` + Belum CO. Kosong bila Case ID tidak ditemukan atau Reason ID berbeda |
+| GAP CO (WCT) | Setelah Case ID dan Case Type lolos, `Title` (kolom F) WCT dicek ulang: harus memuat kata **Outbound** atau **Attempt** (tanpa membedakan huruf besar/kecil). `Outbound` → `Done CO` + kolom GAP CO `Outbound`; `Attempt` → `Done CO` + `Attempt`; selain itu (termasuk typo seperti `Outboun`/`Attemp`) → `Belum CO` + kolom GAP CO `Inbound`. Bila Case Type tidak sesuai, Result tetap `CO Tidak Sesuai` tetapi kolom GAP CO tetap diisi dari Title |
 | REASON ID | Bila file masih punya kolom REASON ID, perbandingan reason lama tetap dijalankan |
-| Hasil | `Done CO` / `Belum CO` (Case ID tidak ditemukan) / `CO Tidak Sesuai` (Direction atau Case Type tidak sesuai) |
-| Output | Data GAP apa adanya + kolom **Result** dan **Keterangan**; unduhan `Hasil_Proses_GAP_CO.xlsx` (sheet `Hasil`) |
+| Hasil | `Done CO` / `Belum CO` (Case ID tidak ditemukan, atau acuan Direction/Title tidak memuat Outbound/Attempt) / `CO Tidak Sesuai` (Case Type WCT tidak sesuai atau Reason ID berbeda) |
+| Output | Data GAP apa adanya + kolom **Result**, **Keterangan**, dan **GAP CO** (di sebelah Keterangan, terisi untuk baris BIASA maupun WCT); unduhan `Hasil_Proses_GAP_CO.xlsx` (sheet `Hasil`) |
+| `__EMPTY` | Kolom tanpa header yang dinamai SheetJS `__EMPTY`/`__EMPTY_1`/... dibuang, tidak tampil di tabel maupun di file export |
 
 `evaluateRow`, `buildSCIndex`, dan `buildWCTIndex` di `src/utils/gapco.js` diuji parity
 langsung terhadap fungsi yang sama di `GAPCO_v2.html` (`tests/gapco.test.mjs`).

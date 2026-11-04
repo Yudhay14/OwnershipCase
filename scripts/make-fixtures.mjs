@@ -99,7 +99,7 @@ write(
 write(
   [
     ["Title", "Case Type", "Case Service Type"],
-    ["6281234567890123 - WCT", "Interaction Ticket", "CS-PAKET"],
+    ["6281234567890123 - Outbound - WCT", "Interaction Ticket", "CS-PAKET"],
   ],
   "WCTRef.xlsx"
 );
