@@ -20,7 +20,7 @@ const STEPS = [
   {
     icon: Play,
     title: 'Klik "1. Proses Data"',
-    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Result, Keterangan, dan GAP CO. Data GAP ditampilkan apa adanya.",
+    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Title WCT (di sebelah CASE_ID), Result, Keterangan, dan GAP CO. Data GAP ditampilkan apa adanya.",
   },
   {
     icon: Download,

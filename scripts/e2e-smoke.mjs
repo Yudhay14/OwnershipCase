@@ -399,6 +399,10 @@ check("GAP table shows a Done CO row", gapRowsText.includes("Done CO"));
 check("GAP table shows a Belum CO row", gapRowsText.includes("Belum CO"));
 check("GAP table keeps the CASE_ID text", gapRowsText.includes("6281234567890123"));
 check("GAP table shows the GAP CO value", gapRowsText.includes("Outbound"));
+check(
+  "GAP table shows the WCT Title",
+  gapRowsText.includes("6281234567890123 - Outbound - WCT")
+);
 
 const [gapDownload] = await Promise.all([
   page.waitForEvent("download", { timeout: 15000 }),
@@ -422,6 +426,11 @@ check(
   gapHeader.join("|")
 );
 check(
+  "GAP export puts the WCT Title right after CASE_ID",
+  gapHeader[gapHeader.indexOf("CASE_ID") + 1] === "Title WCT",
+  gapHeader.join("|")
+);
+check(
   "GAP export has no __EMPTY columns",
   gapHeader.every((header) => !/^__EMPTY/i.test(header)),
   gapHeader.join("|")
@@ -430,6 +439,13 @@ check(
 const gapData = XLSX.utils.sheet_to_json(gapBook.Sheets[gapBook.SheetNames[0]], { defval: "" });
 const gapWctRow = gapData.find((row) => String(row.CASE_ID) === "6281234567890123");
 const gapBiasaRow = gapData.find((row) => String(row.CASE_ID) === "C100");
+check(
+  "GAP export shows the WCT Title next to the CASE_ID",
+  Boolean(gapWctRow) &&
+    gapWctRow["Title WCT"] === "6281234567890123 - Outbound - WCT" &&
+    gapBiasaRow["Title WCT"] === "",
+  `${String(gapWctRow && gapWctRow["Title WCT"])} / ${String(gapBiasaRow && gapBiasaRow["Title WCT"])}`
+);
 check(
   "GAP CO column shows Outbound for the WCT row",
   Boolean(gapWctRow) && gapWctRow["GAP CO"] === "Outbound",

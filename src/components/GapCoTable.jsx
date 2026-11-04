@@ -3,8 +3,9 @@ import { GAP_RESULT_KEYS, GAP_CO_KEY } from "../utils/gapco.js";
 
 /**
  * Tabel hasil GAP CO. Kolom mengikuti data GAP apa adanya (urutan kunci dari
- * file export Ownership Digital), lalu ditutup kolom Result, Keterangan, dan
- * GAP CO. Tabel mengisi sisa tinggi workspace dan punya scroll sendiri.
+ * file export Ownership Digital), ditambah Title WCT di sebelah CASE_ID, lalu
+ * ditutup kolom Result, Keterangan, dan GAP CO. Tabel mengisi sisa tinggi
+ * workspace dan punya scroll sendiri.
  */
 
 const RESULT_VARIANT = {
@@ -110,7 +111,7 @@ export default function GapCoTable({ rows }) {
           Menampilkan <span className="font-semibold text-slate-700">{rows.length}</span> baris
         </p>
         <p className="hidden text-[11px] text-slate-400 sm:block">
-          Data GAP ditampilkan apa adanya &middot; ditambah kolom Result, Keterangan, dan GAP CO
+          Data GAP ditampilkan apa adanya &middot; ditambah kolom Title WCT, Result, Keterangan, dan GAP CO
         </p>
       </div>
     </div>

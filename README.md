@@ -88,7 +88,7 @@ src/
 │   ├── DateFilter.jsx       # filter tanggal vertikal
 │   ├── MetricBar.jsx        # metric bar horizontal compact
 │   ├── DataTable.jsx        # tabel hasil Ownership Digital
-│   ├── GapCoTable.jsx       # tabel hasil GAP CO (kolom dinamis + Result/Keterangan)
+│   ├── GapCoTable.jsx       # tabel hasil GAP CO (kolom dinamis + Title WCT + Result/Keterangan)
 │   ├── StatusBadge.jsx      # termasuk badge Done CO / Belum CO / CO Tidak Sesuai
 │   ├── Header.jsx           # header compact workspace Ownership Digital
 │   ├── EmptyState.jsx
@@ -189,7 +189,8 @@ Aturan validasi (port apa adanya dari `GAPCO_v2.html`):
 | GAP CO (WCT) | Setelah Case ID dan Case Type lolos, `Title` (kolom F) WCT dicek ulang: harus memuat kata **Outbound** atau **Attempt** (tanpa membedakan huruf besar/kecil). `Outbound` → `Done CO` + kolom GAP CO `Outbound`; `Attempt` → `Done CO` + `Attempt`; selain itu (termasuk typo seperti `Outboun`/`Attemp`) → `Belum CO` + kolom GAP CO `Inbound`. Bila Case Type tidak sesuai, Result tetap `CO Tidak Sesuai` tetapi kolom GAP CO tetap diisi dari Title |
 | REASON ID | Bila file masih punya kolom REASON ID, perbandingan reason lama tetap dijalankan |
 | Hasil | `Done CO` / `Belum CO` (Case ID tidak ditemukan, atau acuan Direction/Title tidak memuat Outbound/Attempt) / `CO Tidak Sesuai` (Case Type WCT tidak sesuai atau Reason ID berbeda) |
-| Output | Data GAP apa adanya + kolom **Result**, **Keterangan**, dan **GAP CO** (di sebelah Keterangan, terisi untuk baris BIASA maupun WCT); unduhan `Hasil_Proses_GAP_CO.xlsx` (sheet `Hasil`) |
+| Title WCT | Kolom **Title WCT** ditulis tepat di sebelah `CASE_ID`, berisi Title baris WCT yang cocok dengan Case ID (kosong bila Case ID tidak ditemukan di file WCT) supaya hasil validasi mudah dicek |
+| Output | Data GAP apa adanya + kolom **Title WCT** (di sebelah `CASE_ID`), **Result**, **Keterangan**, dan **GAP CO** (di sebelah Keterangan, terisi untuk baris BIASA maupun WCT); unduhan `Hasil_Proses_GAP_CO.xlsx` (sheet `Hasil`) |
 | `__EMPTY` | Kolom tanpa header yang dinamai SheetJS `__EMPTY`/`__EMPTY_1`/... dibuang, tidak tampil di tabel maupun di file export |
 
 `evaluateRow`, `buildSCIndex`, dan `buildWCTIndex` di `src/utils/gapco.js` diuji parity

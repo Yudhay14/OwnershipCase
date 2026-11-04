@@ -19,6 +19,11 @@ export const GAP_EXPORT_FILENAME = "Hasil_Proses_GAP_CO.xlsx";
 export const GAP_CO_KEY = "GAP CO";
 export const GAP_RESULT_KEYS = ["Result", "Keterangan", GAP_CO_KEY];
 
+/** Title baris WCT yang cocok, ditulis tepat di sebelah kolom CASE_ID. */
+export const WCT_TITLE_KEY = "Title WCT";
+
+const CASE_ID_HEADERS = ["case_id", "case id", "case code"];
+
 /** Isi kolom GAP CO: hasil pembacaan Title file WCT. */
 export const GAP_CO_LABELS = {
   outbound: "Outbound",
@@ -73,9 +78,40 @@ export function cleanCaseId(value) {
   return String(value ?? "").trim();
 }
 
-/** Hasil evaluasi satu baris: Result + Keterangan + kolom GAP CO. */
-function gapResult(Result, Keterangan, gapCo = "") {
-  return { Result, Keterangan, [GAP_CO_KEY]: gapCo };
+/**
+ * Hasil evaluasi satu baris: Result + Keterangan + kolom GAP CO + Title WCT
+ * (hanya terisi untuk baris WCT yang Case ID-nya ditemukan di file WCT).
+ */
+function gapResult(Result, Keterangan, gapCo = "", titleWct = "") {
+  return { Result, Keterangan, [GAP_CO_KEY]: gapCo, [WCT_TITLE_KEY]: titleWct };
+}
+
+/**
+ * Menyusun ulang kunci satu baris supaya kolom Title WCT tampil tepat setelah
+ * kolom CASE_ID (dipakai tabel maupun export). Jika file GAP tidak punya kolom
+ * CASE_ID, kolom itu diletakkan sebelum kolom hasil.
+ */
+export function orderGapColumns(row) {
+  const data = [];
+  const extra = [];
+  for (const [key, value] of Object.entries(row)) {
+    if (key === WCT_TITLE_KEY) continue;
+    if (GAP_RESULT_KEYS.includes(key)) extra.push([key, value]);
+    else data.push([key, value]);
+  }
+
+  const ordered = [];
+  let placed = false;
+  for (const entry of data) {
+    ordered.push(entry);
+    if (!placed && CASE_ID_HEADERS.includes(normalizeHeader(entry[0]))) {
+      ordered.push([WCT_TITLE_KEY, row[WCT_TITLE_KEY] ?? ""]);
+      placed = true;
+    }
+  }
+  if (!placed) ordered.push([WCT_TITLE_KEY, row[WCT_TITLE_KEY] ?? ""]);
+
+  return Object.fromEntries([...ordered, ...extra]);
 }
 
 /**
@@ -180,6 +216,9 @@ export function evaluateRow(row, scIndex, wctIndex) {
     const matches = wctIndex[id];
     if (!matches) return gapResult("Belum CO", "Case ID tidak ditemukan");
 
+    // Title WCT ditampilkan apa adanya di sebelah CASE_ID agar mudah divalidasi.
+    const wctTitle = String(matches[0].Title ?? "").trim();
+
     // Validasi lama (Case Type + REASON ID bila ada) dijalankan dulu, lalu Title
     // WCT dicek ulang: hanya "Attempt"/"Outbound" yang membuat CO sah.
     let candidate = null;
@@ -200,16 +239,21 @@ export function evaluateRow(row, scIndex, wctIndex) {
         break;
       }
     }
-    if (titleMatch) return gapResult("Done CO", "OK", titleGapCo(titleMatch.Title));
-    if (candidate) return gapResult("Belum CO", GAP_CO_TITLE_INVALID, GAP_CO_LABELS.inbound);
+    if (titleMatch) {
+      return gapResult("Done CO", "OK", titleGapCo(titleMatch.Title), wctTitle);
+    }
+    if (candidate) {
+      return gapResult("Belum CO", GAP_CO_TITLE_INVALID, GAP_CO_LABELS.inbound, wctTitle);
+    }
     if (reason) {
       return gapResult(
         "CO Tidak Sesuai",
         reasonMatch ? "Case Type bukan Interaction Ticket" : "Reason ID berbeda",
-        reasonMatch ? gapCo : ""
+        reasonMatch ? gapCo : "",
+        wctTitle
       );
     }
-    return gapResult("CO Tidak Sesuai", "Case Type bukan Interaction Ticket", gapCo);
+    return gapResult("CO Tidak Sesuai", "Case Type bukan Interaction Ticket", gapCo, wctTitle);
   }
 
   // Fallback untuk baris tak terduga / format lama.
@@ -222,15 +266,14 @@ export function evaluateRow(row, scIndex, wctIndex) {
 
 /**
  * Menilai seluruh baris GAP. Setiap baris = data GAP apa adanya (tanpa kolom
- * "__EMPTY") + Result + Keterangan + GAP CO.
+ * "__EMPTY") + Title WCT di sebelah CASE_ID + Result + Keterangan + GAP CO.
  */
 export function processGapRows({ gapRows, scRows, wctRows }) {
   const scIndex = buildSCIndex(scRows || []);
   const wctIndex = buildWCTIndex(wctRows || []);
-  return stripEmptyColumns(gapRows).map((row) => ({
-    ...row,
-    ...evaluateRow(row, scIndex, wctIndex),
-  }));
+  return stripEmptyColumns(gapRows).map((row) =>
+    orderGapColumns({ ...row, ...evaluateRow(row, scIndex, wctIndex) })
+  );
 }
 
 /** Ringkasan untuk kartu metrik. */
