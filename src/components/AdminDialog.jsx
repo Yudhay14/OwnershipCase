@@ -23,7 +23,11 @@ import {
   isAddedAgent,
   isEditedAgent,
 } from "../utils/agentStore.js";
-import { buildAgentImportPreview, readAgentWorkbook } from "../utils/agentImport.js";
+import {
+  buildAgentImportPreview,
+  getImportReadiness,
+  readAgentWorkbook,
+} from "../utils/agentImport.js";
 import { useAgentStore } from "../hooks/useAgentStore.js";
 import SiteTabs from "./SiteTabs.jsx";
 import { DEFAULT_SITE, SITE_LABELS } from "../utils/sites.js";
@@ -118,6 +122,9 @@ export default function AdminDialog({ open, onClose }) {
   };
   const active = lists[tab];
   const removedAgents = getRemovedAgents(tab, site);
+  const readiness = importState
+    ? getImportReadiness(importState.preview, importMode)
+    : null;
 
   const keyword = query.trim().toLowerCase();
   const filtered = keyword
@@ -447,20 +454,42 @@ export default function AdminDialog({ open, onClose }) {
                           Preview import: {importState.fileName}
                         </p>
                         <p className="tnum text-[10.5px] font-semibold text-slate-500">
-                          {importState.preview.validCount} valid &middot;{" "}
-                          {importState.preview.utama} utama &middot;{" "}
-                          {importState.preview.support} support &middot;{" "}
-                          {importState.preview.duplicateCount} duplikat
+                          {readiness.importableCount} siap diimpor &middot;{" "}
+                          {readiness.utama} utama &middot; {readiness.support} support
+                          {readiness.duplicateCount > 0
+                            ? importMode === IMPORT_MODES.REPLACE
+                              ? ` · ${readiness.duplicateCount} duplikat ditimpa`
+                              : ` · ${readiness.duplicateCount} duplikat dilewati`
+                            : ""}
                           {importState.preview.invalidCount > 0
                             ? ` · ${importState.preview.invalidCount} invalid`
                             : ""}
                         </p>
                       </div>
 
-                      {importState.preview.duplicateCount + importState.preview.invalidCount >
-                      0 ? (
+                      {importState.preview.invalidCount > 0 ||
+                      readiness.duplicateCount > 0 ? (
                         <p className="mt-1.5 text-[10.5px] font-medium text-amber-700">
-                          Baris bermasalah ditandai merah dan tidak ikut diimpor (mode tambah).
+                          {importState.preview.invalidCount > 0
+                            ? `${importState.preview.invalidCount} baris tanpa nama/status valid ditandai merah dan tidak ikut diimpor. `
+                            : ""}
+                          {readiness.duplicateCount > 0
+                            ? importMode === IMPORT_MODES.REPLACE
+                              ? `${readiness.duplicateCount} baris sudah ada di master dan akan ditimpa data file ini.`
+                              : `${readiness.duplicateCount} baris sudah ada di master dan dilewati.`
+                            : ""}
+                        </p>
+                      ) : null}
+
+                      {importMode === IMPORT_MODES.MERGE &&
+                      readiness.importableCount === 0 ? (
+                        <p
+                          id="admin-import-empty"
+                          className="mt-2 rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800"
+                        >
+                          Tidak ada agent baru di file ini — semuanya sudah ada di master site.
+                          Pilih “Ganti seluruh master site ini” bila ingin memakai data file
+                          (master lama diganti).
                         </p>
                       ) : null}
 
@@ -480,7 +509,13 @@ export default function AdminDialog({ open, onClose }) {
                               <tr
                                 key={row.rowNumber}
                                 className={`border-t border-line/70 ${
-                                  row.reason ? "bg-red-50/60" : ""
+                                  row.error
+                                    ? "bg-red-50/60"
+                                    : row.duplicate
+                                      ? importMode === IMPORT_MODES.REPLACE
+                                        ? "bg-amber-50/60"
+                                        : "bg-red-50/60"
+                                      : ""
                                 }`}
                               >
                                 <td className="tnum px-2 py-1.5 text-slate-400">{row.rowNumber}</td>
@@ -492,8 +527,14 @@ export default function AdminDialog({ open, onClose }) {
                                     : row.rawStatus || "-"}
                                 </td>
                                 <td className="px-2 py-1.5">
-                                  {row.reason ? (
+                                  {row.error ? (
                                     <span className="font-medium text-red-600">{row.reason}</span>
+                                  ) : row.duplicate ? (
+                                    <span className="font-medium text-amber-700">
+                                      {importMode === IMPORT_MODES.REPLACE
+                                        ? "Sudah ada — akan ditimpa data file ini"
+                                        : row.reason}
+                                    </span>
                                   ) : (
                                     <span className="text-success-600">Siap diimpor</span>
                                   )}
@@ -528,9 +569,15 @@ export default function AdminDialog({ open, onClose }) {
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <button
+                          id="admin-import-submit"
                           type="button"
                           onClick={runImport}
-                          disabled={importState.preview.validCount === 0}
+                          disabled={!readiness.canImport}
+                          title={
+                            readiness.canImport
+                              ? undefined
+                              : "Tidak ada baris yang bisa diimpor pada mode ini"
+                          }
                           className={PRIMARY_BTN}
                         >
                           <Check size={13} />

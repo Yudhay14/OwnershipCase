@@ -601,6 +601,43 @@ check(
   (await page.locator("#admin-support-count").innerText()).trim() === "31"
 );
 
+// Import file yang seluruh barisnya sudah ada di master: mode tambah memang
+// tidak bisa jalan (tidak ada data baru), tapi mode ganti harus mengaktifkan
+// tombol import.
+const duplicateBook = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(
+  duplicateBook,
+  XLSX.utils.aoa_to_sheet([
+    ["No ", "Agent ", "Chanel ", "Status"],
+    [1, "Yulia Prihatini", "XL Home Prio WABA", "Agent Utama"],
+  ]),
+  "Agent"
+);
+const duplicatePath = resolve(
+  mkdtempSync(resolve(tmpdir(), "od-import-")),
+  "duplikat.xlsx"
+);
+XLSX.writeFile(duplicateBook, duplicatePath);
+
+await page.getByRole("dialog").locator("input[type=file]").setInputFiles(duplicatePath);
+await page.waitForTimeout(400);
+check(
+  "import button stays disabled when every row already exists (merge mode)",
+  await page.locator("#admin-import-submit").isDisabled()
+);
+check(
+  "disabled import explains why and points to replace mode",
+  await page.locator("#admin-import-empty").isVisible()
+);
+await page.getByLabel("Ganti seluruh master site ini").check();
+await page.waitForTimeout(200);
+check(
+  "switching to replace enables the import button",
+  await page.locator("#admin-import-submit").isEnabled()
+);
+await page.getByRole("button", { name: "Batal" }).click();
+await page.waitForTimeout(200);
+
 await page.locator("#admin-add-name").fill("Test Admin Agent");
 await page.locator("#admin-add-channel").fill("XL Home Prio WABA");
 await page.locator("#admin-add-submit").click();

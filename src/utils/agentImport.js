@@ -1,7 +1,12 @@
 import XLSX from "xlsx-js-style";
 import { cleanText, normalizeKey } from "./text.js";
 import { normalizeSite } from "./sites.js";
-import { AGENT_LISTS, AGENT_STATUS_LABELS, findDuplicateInSite } from "./agentStore.js";
+import {
+  AGENT_LISTS,
+  AGENT_STATUS_LABELS,
+  IMPORT_MODES,
+  findDuplicateInSite,
+} from "./agentStore.js";
 
 /**
  * Import master agent dari Excel (format: No | Agent | Chanel | Status).
@@ -155,5 +160,30 @@ export function buildAgentImportPreview(site, rows) {
     invalidCount: preview.filter((row) => row.error).length,
     utama: valid.filter((row) => row.status === AGENT_LISTS.REGULAR).length,
     support: valid.filter((row) => row.status === AGENT_LISTS.SUPPORT).length,
+  };
+}
+
+/**
+ * Jumlah baris yang benar-benar bisa diimpor pada mode yang dipilih.
+ *
+ *  - merge   : hanya baris baru; duplikat dilewati (tidak dihitung).
+ *  - replace : semua baris tanpa error; duplikat menimpa data lama, jadi tetap
+ *              dihitung. Inilah alasan tombol import tidak boleh memakai
+ *              preview.validCount saja: file yang seluruhnya duplikat tetap sah
+ *              diimpor pada mode replace.
+ */
+export function getImportReadiness(preview, mode = IMPORT_MODES.MERGE) {
+  const validRows = (preview?.rows || []).filter((row) => !row.error);
+  const importable =
+    mode === IMPORT_MODES.REPLACE
+      ? validRows
+      : validRows.filter((row) => !row.duplicate);
+
+  return {
+    importableCount: importable.length,
+    duplicateCount: validRows.filter((row) => row.duplicate).length,
+    utama: importable.filter((row) => row.status === AGENT_LISTS.REGULAR).length,
+    support: importable.filter((row) => row.status === AGENT_LISTS.SUPPORT).length,
+    canImport: importable.length > 0,
   };
 }

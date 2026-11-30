@@ -7,6 +7,7 @@ import { formatDateToString } from "../src/utils/dates.js";
 import { computeMergedData, distributeCheckersForSite } from "../src/utils/processing.js";
 import {
   buildAgentImportPreview,
+  getImportReadiness,
   normalizeAgentStatus,
   parseAgentImportRows,
 } from "../src/utils/agentImport.js";
@@ -199,6 +200,39 @@ test("preview import menandai duplikat file dan duplikat master site", () => {
     { rowNumber: 2, name: "Yulia Prihatini", channel: "", status: "regular", error: "" },
   ]);
   assert.equal(jogjaPreview.rows[0].duplicate, false);
+});
+
+test("tombol import mengikuti mode: file yang seluruhnya duplikat tetap sah untuk replace", () => {
+  resetOverrides();
+
+  const parsed = parseAgentImportRows([
+    { "No ": 1, "Agent ": "Yulia Prihatini", "Chanel ": "X", Status: "Agent Utama" },
+    { "No ": 2, "Agent ": "", "Chanel ": "", Status: "Agent Utama" },
+  ]);
+  const preview = buildAgentImportPreview(SITES.JAKARTA, parsed.rows);
+  assert.equal(preview.validCount, 0);
+
+  const merge = getImportReadiness(preview, "merge");
+  assert.equal(merge.canImport, false);
+  assert.equal(merge.importableCount, 0);
+  assert.equal(merge.duplicateCount, 1);
+
+  // Mode replace: baris duplikat menimpa data lama, jadi tombol harus aktif.
+  const replace = getImportReadiness(preview, "replace");
+  assert.equal(replace.canImport, true);
+  assert.equal(replace.importableCount, 1);
+  assert.equal(replace.utama, 1);
+  assert.equal(replace.duplicateCount, 1);
+
+  // Mode merge dengan sebagian baris baru: hanya baris baru yang dihitung.
+  const mixed = buildAgentImportPreview(SITES.JAKARTA, [
+    { rowNumber: 2, name: "Yulia Prihatini", status: "regular" },
+    { rowNumber: 3, name: "Agent Baru Readiness", status: "support" },
+  ]);
+  const mixedMerge = getImportReadiness(mixed, "merge");
+  assert.equal(mixedMerge.canImport, true);
+  assert.equal(mixedMerge.importableCount, 1);
+  assert.equal(mixedMerge.support, 1);
 });
 
 test("import ke satu site tidak mengubah site lain", () => {
