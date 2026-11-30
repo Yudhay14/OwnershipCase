@@ -7,6 +7,7 @@ import GapCoPage from "./pages/GapCoPage.jsx";
 import HelpDialog from "./components/HelpDialog.jsx";
 import GapCoHelpDialog from "./components/GapCoHelpDialog.jsx";
 import AdminDialog from "./components/AdminDialog.jsx";
+import HistoryDialog from "./components/HistoryDialog.jsx";
 import ToastNotification from "./components/ToastNotification.jsx";
 import { useCheckerApp } from "./hooks/useCheckerApp.js";
 import { useGapCoApp } from "./hooks/useGapCoApp.js";
@@ -31,6 +32,7 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [gapHelpOpen, setGapHelpOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas lg:h-screen lg:flex-row lg:overflow-hidden">
@@ -38,7 +40,11 @@ export default function App() {
 
       {menu === "ownership" ? (
         <>
-          <LeftPanel app={checker} onOpenHelp={() => setHelpOpen(true)} />
+          <LeftPanel
+            app={checker}
+            onOpenHelp={() => setHelpOpen(true)}
+            onOpenHistory={() => setHistoryOpen(true)}
+          />
           <WorkspacePage app={checker} />
         </>
       ) : (
@@ -51,6 +57,11 @@ export default function App() {
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <GapCoHelpDialog open={gapHelpOpen} onClose={() => setGapHelpOpen(false)} />
       <AdminDialog open={adminOpen} onClose={() => setAdminOpen(false)} />
+      <HistoryDialog
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        site={checker.site}
+      />
       <ToastNotification toasts={toasts.items} onDismiss={toasts.dismiss} />
     </div>
   );

@@ -2,15 +2,21 @@ import { parseLogBiasaBuffer, parseLogWCTBuffer } from "../utils/readWorkbooks.j
 import { parseScheduleWorkbook } from "../utils/schedule.js";
 import { computeMergedData } from "../utils/processing.js";
 import { setOverrides } from "../utils/agentStore.js";
+import { SITE_ORDER, normalizeSite } from "../utils/sites.js";
 
 /**
  * Web Worker untuk file besar (WCT bisa 39-50 MB).
  *
  * Parsing log DAN schedule dijalankan di worker agar main thread/UI tetap responsif.
  * Worker memakai fungsi yang sama dari src/utils/*.
+ *
+ * Baris mentah disimpan terpisah per site, jadi file GAP/WCT yang diunggah di tab
+ * Jakarta tidak pernah tercampur dengan tab Jogja.
  */
 
-const rawRows = { biasa: [], wct: [] };
+const rawRows = Object.fromEntries(
+  SITE_ORDER.map((site) => [site, { biasa: [], wct: [] }])
+);
 
 function reply(payload) {
   self.postMessage(payload);
@@ -22,6 +28,7 @@ self.onmessage = async (event) => {
 
   try {
     if (type === "parse") {
+      const site = normalizeSite(message.site);
       const parsed =
         message.kind === "wct"
           ? parseLogWCTBuffer(message.buffer)
@@ -32,17 +39,18 @@ self.onmessage = async (event) => {
         return;
       }
 
-      rawRows[message.kind] = parsed.rows;
+      rawRows[site][message.kind] = parsed.rows;
       reply({ id, ok: true, rows: parsed.rows.length });
       return;
     }
 
     if (type === "parseSchedule") {
+      const site = normalizeSite(message.site);
       const parsed = await parseScheduleWorkbook(
         new Blob([message.buffer], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         }),
-        message.location
+        site
       );
 
       if (!parsed.ok) {
@@ -60,15 +68,16 @@ self.onmessage = async (event) => {
     }
 
     if (type === "merge") {
-      // Worker tidak punya localStorage, jadi daftar agent efektif (termasuk
-      // tambahan admin) dikirim dari main thread.
+      const site = normalizeSite(message.site);
+      // Worker tidak punya localStorage, jadi seluruh override per site dikirim
+      // dari main thread.
       if (message.overrides) setOverrides(message.overrides);
 
       const result = computeMergedData({
-        rawDataBiasa: rawRows.biasa,
-        rawDataWCT: rawRows.wct,
-        scheduleJakarta: message.scheduleJakarta || {},
-        scheduleJogja: message.scheduleJogja || {},
+        rawDataBiasa: rawRows[site].biasa,
+        rawDataWCT: rawRows[site].wct,
+        schedule: message.schedule || {},
+        site,
         date1: message.date1,
         date2: message.date2,
       });
@@ -84,7 +93,8 @@ self.onmessage = async (event) => {
     }
 
     if (type === "clear") {
-      rawRows[message.kind] = [];
+      const site = normalizeSite(message.site);
+      rawRows[site][message.kind] = [];
       reply({ id, ok: true });
       return;
     }

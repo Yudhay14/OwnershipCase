@@ -9,18 +9,23 @@ import { unzipSync, strFromU8 } from "fflate";
 
 import { readLogBiasa, readLogWCT } from "../src/utils/readWorkbooks.js";
 import { parseScheduleWorkbook, getEligibleCount } from "../src/utils/schedule.js";
-import { computeMergedData, distributeCheckers } from "../src/utils/processing.js";
+import {
+  computeMergedData,
+  distributeCheckers,
+  distributeCheckersForSite,
+} from "../src/utils/processing.js";
 import {
   buildExportFile,
   EXPORT_FILENAME,
   EXPORT_HEADERS,
 } from "../src/utils/exportExcel.js";
 import { formatDateToString } from "../src/utils/dates.js";
+import { resetOverrides } from "../src/utils/agentStore.js";
 
 /**
  * Pipeline test: drives the ported readers + algorithm with synthetic workbooks
  * and asserts the LOCKED rules (ownership, redistribution, Support handling,
- * creator preservation, export shape).
+ * creator preservation, export shape) untuk masing-masing site.
  */
 
 // Cell value written into every fixture; the filter date is whatever the shared
@@ -42,34 +47,48 @@ function makeFile(aoa, name, options = {}) {
 const jakartaRows = [
   ["No", "Agent Name", "x", "y", "Schedule WFM"],
   [1, "Yulia Prihatini", "", "", "5"],
-  [2, "Arpin", "", "", "6a"],
-  [3, "Selfin Rahmansyah", "", "", "15"],
-  [4, "Ennita Batubara", "", "", "OFF"],
-  [5, "Eka Arsyad Handayani", "", "", "7"], // Support agent -> ignored in schedule
+  [2, "Ennita Batubara", "", "", "6a"],
+  [3, "Selfin rahmansyah", "", "", "15"],
+  [4, "Eka Arsyad Handayani", "", "", "7"], // Support agent -> ignored in schedule
+  [5, "Sidiq Arief Rivai", "", "", "8"], // Agent Jogja -> ignored in Jakarta schedule
   [6, "Not A Real Agent", "", "", "8"], // unknown -> ignored
 ];
 
 const jogjaRows = [
   ["No", "Agent Name", "x", "y", "z", "Schedule WFM"],
-  [1, "Gilang Ramadhan", "", "", "", "7"],
-  [2, "Selfin Rahmansyah", "", "", "", "16"],
+  [1, "Sidiq Arief Rivai", "", "", "", "7"],
+  [2, "Tiyara Alifianti", "", "", "", "16"],
+  [3, "Yulia Prihatini", "", "", "", "9"], // Agent Jakarta -> ignored in Jogja schedule
 ];
 
 const biasaRows = [
   ["AGENT", "CREATE DATE", "CASE ID", "LOG IN ID", "MSISDN", "ID 1"],
-  ["Yulia Prihatini", FILE_DATE, "1401294160510001", "VADS.YULI1524", "62811", "ID-1"],
-  ["Selfin Rahmansyah", FILE_DATE, "CASE-2", "VADS.SELFINR", "62812", "ID-2"],
-  ["Not A Real Agent", FILE_DATE, "CASE-3", "VADS.GHOST", "62813", "ID-3"],
-  ["Yulia Prihatini", "2026-09-01", "CASE-4", "VADS.YULI1524", "62814", "ID-4"],
+  ["Yulia Prihatini", FILE_DATE, "CASE-JKT-1", "VADS.YULI1524", "62811", "ID-1"],
+  ["Selfin rahmansyah", FILE_DATE, "CASE-JKT-2", "VADS.SELFINR", "62812", "ID-2"],
+  ["Sidiq Arief Rivai", FILE_DATE, "CASE-JKT-3", "VADS.SIDIQA", "62813", "ID-3"],
+  ["Not A Real Agent", FILE_DATE, "CASE-JKT-4", "VADS.GHOST", "62814", "ID-4"],
+  ["Yulia Prihatini", "2026-09-01", "CASE-JKT-5", "VADS.YULI1524", "62815", "ID-5"],
 ];
 
 const wctRows = [
   ["Creator", "Case Creation Time", "Case Code", "LOG IN ID", "Service Number", "ID1"],
-  ["Arpin", FILE_DATE, "W-1", "VADS.Arpin1534", "62821", "WID-1"],
-  ["Eka Arsyad Handayani", FILE_DATE, "W-2", "VADS.EKAA", "62822", "WID-2"],
-  ["Gilang Ramadhan", FILE_DATE, "W-3", "VADS.GRAMADH", "62823", "WID-3"],
-  ["Imeilia Salma", FILE_DATE, "W-4", "VADS.IMEILIA", "62824", "WID-4"],
-  ["Totally Unknown", FILE_DATE, "W-5", "VADS.NOPE", "62825", "WID-5"],
+  ["Ennita Batubara", FILE_DATE, "W-JKT-1", "VADS.ENNITA", "62821", "WID-1"],
+  ["Eka Arsyad Handayani", FILE_DATE, "W-JKT-2", "VADS.EKAA", "62822", "WID-2"],
+  ["Sidiq Arief Rivai", FILE_DATE, "W-JKT-3", "VADS.SIDIQA", "62823", "WID-3"],
+  ["Tifhalni Afifah Ferdi", FILE_DATE, "W-JKT-4", "VADS.TIFHALNI1601", "62824", "WID-4"],
+  ["Totally Unknown", FILE_DATE, "W-JKT-5", "VADS.NOPE", "62825", "WID-5"],
+];
+
+const jogjaBiasaRows = [
+  ["AGENT", "CREATE DATE", "CASE ID", "LOG IN ID", "MSISDN", "ID 1"],
+  ["Sidiq Arief Rivai", FILE_DATE, "CASE-JOG-1", "VADS.SIDIQA", "62831", "JD-1"],
+  ["Yulia Prihatini", FILE_DATE, "CASE-JOG-2", "VADS.YULI1524", "62832", "JD-2"],
+];
+
+const jogjaWctRows = [
+  ["Creator", "Case Creation Time", "Case Code", "LOG IN ID", "Service Number", "ID1"],
+  ["Imeilia yulinda salma", FILE_DATE, "W-JOG-1", "VADS.IMEILIA", "62841", "JWD-1"],
+  ["Yulia Prihatini", FILE_DATE, "W-JOG-2", "VADS.YULI1524", "62842", "JWD-2"],
 ];
 
 /* ------------------------------------------------------------------ tests */
@@ -94,7 +113,7 @@ test("mode dense menghasilkan baris identik dengan mode default", async () => {
 test("readers load the Log Biasa first sheet and the WCT Log. sheet", async () => {
   const biasa = await readLogBiasa(makeFile(biasaRows, "log-biasa.xlsx"));
   assert.equal(biasa.ok, true);
-  assert.equal(biasa.rows.length, 4);
+  assert.equal(biasa.rows.length, 5);
   assert.equal(biasa.rows[0].AGENT, "Yulia Prihatini");
 
   const wct = await readLogWCT(makeFile(wctRows, "wct.xlsx", { sheetName: "Log." }));
@@ -108,21 +127,31 @@ test("WCT reader rejects a workbook without a Log. sheet", async () => {
   assert.equal(res.message, 'Sheet "Log." tidak ditemukan.');
 });
 
-test("schedule parser maps Jakarta (E) and Jogja (F) and ignores non-master rows", async () => {
+test("schedule parser maps Jakarta (E) / Jogja (F) against that site's master only", async () => {
   const jakarta = await parseScheduleWorkbook(
     makeFile(jakartaRows, "jakarta.xlsx", { sheetName: "Absenteeism" }),
     "JAKARTA"
   );
   assert.equal(jakarta.ok, true);
-  // 4 primary agents mapped; Support + unknown row dropped.
-  assert.equal(Object.keys(jakarta.result).length, 4);
+  // Yulia, Ennita, Selfin. Support, agent Jogja, dan nama asing diabaikan.
+  assert.equal(Object.keys(jakarta.result).length, 3);
+  assert.equal(
+    Object.values(jakarta.result).some((entry) => entry.agentName === "Sidiq Arief Rivai"),
+    false
+  );
 
   const jogja = await parseScheduleWorkbook(
     makeFile(jogjaRows, "jogja.xlsx", { sheetName: "Absenteism" }),
     "JOGJA"
   );
   assert.equal(jogja.ok, true);
+  // Sidiq + Tiyara; Yulia (agent Jakarta) diabaikan.
   assert.equal(Object.keys(jogja.result).length, 2);
+  assert.equal(
+    Object.values(jogja.result).some((entry) => entry.agentName === "Yulia Prihatini"),
+    false
+  );
+  assert.equal(Object.values(jogja.result)[0].site, "JOGJA");
 });
 
 test("schedule parser reports a missing sheet", async () => {
@@ -134,13 +163,84 @@ test("schedule parser reports a missing sheet", async () => {
   assert.equal(res.message, 'Sheet "Absenteeism" tidak ditemukan pada Schedule JAKARTA.');
 });
 
-test("processing applies ownership, redistribution and Support rules", async () => {
+test("processing Jakarta hanya memakai creator dan schedule Jakarta", async () => {
+  resetOverrides();
+
   const biasa = await readLogBiasa(makeFile(biasaRows, "log-biasa.xlsx"));
   const wct = await readLogWCT(makeFile(wctRows, "wct.xlsx", { sheetName: "Log." }));
   const jakarta = await parseScheduleWorkbook(
     makeFile(jakartaRows, "jakarta.xlsx", { sheetName: "Absenteeism" }),
     "JAKARTA"
   );
+
+  const result = computeMergedData({
+    rawDataBiasa: biasa.rows,
+    rawDataWCT: wct.rows,
+    schedule: jakarta.result,
+    site: "JAKARTA",
+    date1: DAY,
+    date2: "",
+  });
+
+  // Creator Jogja (CASE-JKT-3, W-JKT-3) dan creator asing dibuang.
+  assert.equal(result.cBiasaGlobal, 2);
+  assert.equal(result.cWCTGlobal, 3);
+  assert.equal(result.finalMergedData.length, 5);
+
+  const byCase = Object.fromEntries(result.finalMergedData.map((row) => [row.caseId, row]));
+
+  // Creator is preserved verbatim; schedule comes from the site SCH file.
+  assert.equal(byCase["CASE-JKT-1"].creator, "Yulia Prihatini");
+  assert.equal(byCase["CASE-JKT-1"].schedule, "5");
+  assert.equal(byCase["CASE-JKT-2"].schedule, "15");
+  assert.equal(byCase["W-JKT-4"].schedule, "-");
+
+  // Support keeps schedule "Support" and never becomes the checker.
+  assert.equal(byCase["W-JKT-2"].creator, "Eka Arsyad Handayani");
+  assert.equal(byCase["W-JKT-2"].schedule, "Support");
+  assert.equal(byCase["W-JKT-2"].checkerType, "support");
+
+  // Setiap baris membawa identitas site.
+  result.finalMergedData.forEach((row) => assert.equal(row.site, "JAKARTA"));
+
+  // ------------------------------------------------------------ distribute
+  const distributed = distributeCheckersForSite(
+    result.finalMergedData,
+    jakarta.result,
+    "JAKARTA"
+  );
+  assert.equal(distributed.ok, true);
+
+  // Eligible agents duty 05-14 Jakarta: Yulia (5) dan Ennita (6a).
+  assert.equal(distributed.eligibleAgentsCount, 2);
+  // Pool: Selfin (15), Support Eka, dan Tifhalni (tanpa schedule).
+  assert.equal(distributed.redisCount, 3);
+
+  const after = Object.fromEntries(distributed.finalMergedData.map((row) => [row.caseId, row]));
+
+  assert.equal(after["CASE-JKT-1"].checkerType, "ownership");
+  assert.equal(after["CASE-JKT-1"].checker, "Yulia Prihatini");
+  assert.equal(after["W-JKT-1"].checker, "Ennita Batubara");
+
+  // Round-robin pool: [Selfin, Eka, Tifhalni] -> Yulia, Ennita, Yulia.
+  assert.equal(after["CASE-JKT-2"].checkerType, "redistribution");
+  assert.equal(after["CASE-JKT-2"].checker, "Yulia Prihatini");
+  assert.equal(after["W-JKT-2"].checkerType, "redistribution");
+  assert.equal(after["W-JKT-2"].checker, "Ennita Batubara");
+  assert.equal(after["W-JKT-4"].checker, "Yulia Prihatini");
+
+  // Creator is never rewritten, and the checker is a name (never an LDAP).
+  distributed.finalMergedData.forEach((row) => {
+    assert.equal(/VADS\./i.test(row.checker), false, `checker is an LDAP: ${row.checker}`);
+  });
+  assert.equal(after["W-JKT-2"].creator, "Eka Arsyad Handayani");
+});
+
+test("processing Jogja terpisah dan distribusi hanya ke agent Jogja", async () => {
+  resetOverrides();
+
+  const biasa = await readLogBiasa(makeFile(jogjaBiasaRows, "log-biasa.xlsx"));
+  const wct = await readLogWCT(makeFile(jogjaWctRows, "wct.xlsx", { sheetName: "Log." }));
   const jogja = await parseScheduleWorkbook(
     makeFile(jogjaRows, "jogja.xlsx", { sheetName: "Absenteism" }),
     "JOGJA"
@@ -149,68 +249,27 @@ test("processing applies ownership, redistribution and Support rules", async () 
   const result = computeMergedData({
     rawDataBiasa: biasa.rows,
     rawDataWCT: wct.rows,
-    scheduleJakarta: jakarta.result,
-    scheduleJogja: jogja.result,
+    schedule: jogja.result,
+    site: "JOGJA",
     date1: DAY,
     date2: "",
   });
 
-  // Unknown creators and out-of-range dates must be dropped.
-  assert.equal(result.cBiasaGlobal, 2);
-  assert.equal(result.cWCTGlobal, 4);
-  assert.equal(result.finalMergedData.length, 6);
+  // Yulia (agent Jakarta) tidak ikut diproses di Jogja.
+  assert.equal(result.cBiasaGlobal, 1);
+  assert.equal(result.cWCTGlobal, 1);
+  assert.deepEqual(
+    result.finalMergedData.map((row) => row.caseId).sort(),
+    ["CASE-JOG-1", "W-JOG-1"]
+  );
 
-  const byCase = Object.fromEntries(result.finalMergedData.map((r) => [r.caseId, r]));
-
-  // Creator is preserved verbatim; schedule comes from the schedule files.
-  assert.equal(byCase["1401294160510001"].creator, "Yulia Prihatini");
-  assert.equal(byCase["1401294160510001"].schedule, "5");
-  assert.equal(byCase["CASE-2"].schedule, "15");
-
-  // Support keeps schedule "Support" and never becomes the checker.
-  assert.equal(byCase["W-2"].creator, "Eka Arsyad Handayani");
-  assert.equal(byCase["W-2"].schedule, "Support");
-  assert.equal(byCase["W-2"].checkerType, "support");
-
-  // Imeilia alias resolves to the primary agent VADS.IMEILIA.
-  assert.equal(byCase["W-4"].creator, "Imeilia Salma");
-  assert.equal(byCase["W-4"].creatorCanonical, "Imeilia yulinda salma");
-
-  // Jogja schedule is picked up for Gilang.
-  assert.equal(byCase["W-3"].schedule, "7");
-  assert.equal(byCase["W-3"].scheduleLocation, "JOGJA");
-
-  // ------------------------------------------------------------ distribute
-  const distributed = distributeCheckers(result.finalMergedData, jakarta.result, jogja.result);
+  const distributed = distributeCheckersForSite(result.finalMergedData, jogja.result, "JOGJA");
   assert.equal(distributed.ok, true);
-
-  // Eligible agents duty 05-14, in master order: Yulia, Arpin, Gilang.
-  assert.equal(distributed.eligibleAgentsCount, 3);
-  // Redistribution pool: Selfin's Biasa case (15), the Support WCT case, and
-  // Imeilia's WCT case (valid agent, but no schedule in either file).
-  assert.equal(distributed.redisCount, 3);
-
-  const after = Object.fromEntries(distributed.finalMergedData.map((r) => [r.caseId, r]));
-
-  // Creator with an eligible schedule keeps ownership.
-  assert.equal(after["1401294160510001"].checkerType, "ownership");
-  assert.equal(after["1401294160510001"].checker, "Yulia Prihatini");
-  assert.equal(after["W-1"].checker, "Arpin");
-  assert.equal(after["W-3"].checker, "Gilang Ramadhan");
-
-  // Round-robin over the pool: pool[0] -> Yulia, pool[1] -> Arpin, pool[2] -> Gilang.
-  assert.equal(after["CASE-2"].checkerType, "redistribution");
-  assert.equal(after["CASE-2"].checker, "Yulia Prihatini");
-  assert.equal(after["W-2"].checkerType, "redistribution");
-  assert.equal(after["W-2"].checker, "Arpin");
-  assert.equal(after["W-4"].checkerType, "redistribution");
-  assert.equal(after["W-4"].checker, "Gilang Ramadhan");
-
-  // Creator is never rewritten, and the checker is a name (never an LDAP).
+  assert.equal(distributed.eligibleAgentsCount, 1); // Sidiq (7); Tiyara 16 tidak eligible.
   distributed.finalMergedData.forEach((row) => {
-    assert.equal(/VADS\./i.test(row.checker), false, `checker is an LDAP: ${row.checker}`);
+    assert.equal(row.checker, "Sidiq Arief Rivai");
+    assert.equal(row.site, "JOGJA");
   });
-  assert.equal(after["W-2"].creator, "Eka Arsyad Handayani");
 });
 
 test("distribution bails out when no agent is duty 05-14", async () => {
@@ -224,12 +283,12 @@ test("distribution bails out when no agent is duty 05-14", async () => {
   );
   assert.equal(jakarta.ok, true);
 
-  const res = distributeCheckers([], jakarta.result, {});
+  const res = distributeCheckersForSite([], jakarta.result, "JAKARTA");
   assert.equal(res.ok, false);
   assert.equal(res.message, "Tidak ada agent dengan schedule 05-14 yang ditemukan.");
 });
 
-test("eligible count prefers Jakarta over Jogja and only counts 05-14", async () => {
+test("legacy distributeCheckers (dua schedule) tetap berjalan", async () => {
   const jakarta = await parseScheduleWorkbook(
     makeFile(jakartaRows, "jakarta.xlsx", { sheetName: "Absenteeism" }),
     "JAKARTA"
@@ -238,14 +297,29 @@ test("eligible count prefers Jakarta over Jogja and only counts 05-14", async ()
     makeFile(jogjaRows, "jogja.xlsx", { sheetName: "Absenteism" }),
     "JOGJA"
   );
-  // Yulia(5), Arpin(6a) from Jakarta + Gilang(7) from Jogja = 3
-  // Selfin is in both files with ineligible values, so it is not counted.
+
+  const res = distributeCheckers([], jakarta.result, jogja.result);
+  assert.equal(res.ok, true);
+  assert.equal(res.eligibleAgentsCount, 3); // Yulia, Ennita, Sidiq.
+});
+
+test("eligible count only counts 05-14 across both schedule files", async () => {
+  const jakarta = await parseScheduleWorkbook(
+    makeFile(jakartaRows, "jakarta.xlsx", { sheetName: "Absenteeism" }),
+    "JAKARTA"
+  );
+  const jogja = await parseScheduleWorkbook(
+    makeFile(jogjaRows, "jogja.xlsx", { sheetName: "Absenteism" }),
+    "JOGJA"
+  );
+  // Yulia(5), Ennita(6a) Jakarta + Sidiq(7) Jogja = 3. Tiyara 16 & Selfin 15 tidak.
   assert.equal(getEligibleCount(jakarta.result, jogja.result), 3);
 });
 
 test("export keeps the locked data shape and adds the requested formatting", () => {
   const rows = [
     {
+      site: "JAKARTA",
       kategori: "BIASA",
       caseId: "1401294160510001",
       createDate: DAY,
@@ -258,10 +332,11 @@ test("export keeps the locked data shape and adds the requested formatting", () 
       checkerType: "ownership",
     },
     {
+      site: "JAKARTA",
       kategori: "WCT",
       caseId: "CASE-2",
       createDate: DAY,
-      creator: "Selfin Rahmansyah",
+      creator: "Selfin rahmansyah",
       schedule: "15",
       loginId: "VADS.SELFINR",
       msisdn: "62812",

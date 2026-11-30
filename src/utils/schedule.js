@@ -1,6 +1,7 @@
 import XLSX from "xlsx-js-style";
 import { cleanText, normalizeKey } from "./text.js";
 import { findRegularAgent, findMasterAgent } from "./agents.js";
+import { DEFAULT_SITE } from "./sites.js";
 
 /**
  * Schedule helpers.
@@ -9,9 +10,15 @@ import { findRegularAgent, findMasterAgent } from "./agents.js";
  *  - Jakarta sheet "Absenteeism" (case-insensitive), Agent Name col B, Schedule WFM col E.
  *  - Jogja   sheet "Absenteism"  (case-insensitive), Agent Name col B, Schedule WFM col F.
  *  - The whole sheet is scanned, so extra section/header rows are skipped naturally.
- *  - Only names that match the primary Agent Utama list are mapped.
+ *  - Only names that match the primary Agent Utama list of THAT site are mapped.
  *  - Eligible window is schedule start >= 05:00 and < 15:00.
  */
+
+/** Schedule satu agent dari satu file SCH site (dipakai mode per-site). */
+export function getScheduleEntry(agentName, schedule) {
+  if (!schedule) return null;
+  return schedule[normalizeKey(agentName)] || null;
+}
 
 export function scheduleHour(scheduleValue) {
   const s = cleanText(scheduleValue).toUpperCase();
@@ -44,7 +51,7 @@ export function scheduleStatus(scheduleValue) {
  * the schedule up by canonical name. Jakarta is the deterministic fallback.
  */
 export function getScheduleForAgent(agentValue, scheduleJakarta, scheduleJogja) {
-  const master = findMasterAgent(agentValue);
+  const master = findMasterAgent(agentValue, DEFAULT_SITE);
   if (!master) return null;
   const key = normalizeKey(master.name);
 
@@ -113,7 +120,7 @@ export async function parseScheduleWorkbook(file, location) {
       if (normalizeKey(rawName) === "agentname") return;
       if (normalizeKey(rawSchedule) === "schedulewfm") return;
 
-      const master = findRegularAgent(rawName);
+      const master = findRegularAgent(rawName, location);
       if (!master) return; // section titles/header rows/support agents are ignored
 
       result[normalizeKey(master.name)] = {
@@ -121,6 +128,7 @@ export async function parseScheduleWorkbook(file, location) {
         ldap: master.ldap,
         schedule: rawSchedule,
         location,
+        site: location,
       };
     });
 

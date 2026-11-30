@@ -1,27 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
   KeyRound,
+  Pencil,
   RotateCcw,
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { ADMIN_PASSWORD, ADMIN_USERNAME } from "../config/admin.js";
-import { AGENT_LISTS, agentKey, getRemovedAgents, isAddedAgent } from "../utils/agentStore.js";
+import {
+  AGENT_LISTS,
+  AGENT_STATUS_LABELS,
+  IMPORT_MODES,
+  agentKey,
+  getRemovedAgents,
+  isAddedAgent,
+  isEditedAgent,
+} from "../utils/agentStore.js";
+import { buildAgentImportPreview, readAgentWorkbook } from "../utils/agentImport.js";
 import { useAgentStore } from "../hooks/useAgentStore.js";
+import SiteTabs from "./SiteTabs.jsx";
+import { DEFAULT_SITE, SITE_LABELS } from "../utils/sites.js";
 
 /**
- * Gerbang admin + pengelola daftar agent.
+ * Gerbang admin + pengelola master agent per site.
  *
- * Alur: klik logo di pojok -> login -> panel untuk menambah/menghapus Agent
- * Utama dan menambah agent Support. Daftar dasar di src/data/agents.js tidak
- * pernah diubah; perubahan disimpan sebagai override di localStorage sehingga
- * bisa dibalik lewat "Kembalikan daftar awal".
+ * Alur: klik logo di pojok -> login -> pilih site (Jakarta / Jogja) -> kelola
+ * Agent Utama & Agent Support site tersebut. Fitur: import Excel (tambah atau
+ * ganti seluruh master), tambah manual, edit, hapus, ubah kategori, cari, dan
+ * lihat jumlah agent per kategori.
+ *
+ * Daftar dasar di src/data/siteAgents.js tidak pernah diubah; semua perubahan
+ * disimpan sebagai override per site di localStorage sehingga bisa dibalik.
  */
 
 const INPUT =
@@ -32,20 +48,49 @@ const LABEL = "mb-1 block text-[10.5px] font-bold uppercase tracking-[0.06em] te
 const PRIMARY_BTN =
   "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-2 text-[11.5px] font-bold uppercase tracking-[0.05em] text-white transition-all hover:-translate-y-px hover:bg-brand-700 active:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:hover:translate-y-0";
 
-export default function AdminDialog({ open, onClose }) {
-  const store = useAgentStore();
+const OUTLINE_BTN =
+  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300";
 
+const STATUS_TONE = {
+  success: "text-success-600",
+  danger: "text-red-600",
+  warning: "text-amber-600",
+};
+
+export default function AdminDialog({ open, onClose }) {
   const [authed, setAuthed] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
 
+  const [site, setSite] = useState(DEFAULT_SITE);
+  const store = useAgentStore(site);
+
   const [tab, setTab] = useState(AGENT_LISTS.REGULAR);
   const [query, setQuery] = useState("");
   const [newName, setNewName] = useState("");
-  const [newLdap, setNewLdap] = useState("");
+  const [newChannel, setNewChannel] = useState("");
+  const [newStatus, setNewStatus] = useState(AGENT_LISTS.REGULAR);
   const [formMessage, setFormMessage] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [importState, setImportState] = useState(null);
+  const [importMode, setImportMode] = useState(IMPORT_MODES.MERGE);
+  const [importing, setImporting] = useState(false);
+  const fileRef = useRef(null);
+
+  const resetFormState = () => {
+    setTab(AGENT_LISTS.REGULAR);
+    setQuery("");
+    setNewName("");
+    setNewChannel("");
+    setNewStatus(AGENT_LISTS.REGULAR);
+    setFormMessage(null);
+    setPendingDelete(null);
+    setEditing(null);
+    setImportState(null);
+    setImportMode(IMPORT_MODES.MERGE);
+  };
 
   // Reset seluruh state saat dialog ditutup supaya login diminta lagi.
   useEffect(() => {
@@ -54,12 +99,8 @@ export default function AdminDialog({ open, onClose }) {
     setUsername("");
     setPassword("");
     setLoginError("");
-    setTab(AGENT_LISTS.REGULAR);
-    setQuery("");
-    setNewName("");
-    setNewLdap("");
-    setFormMessage(null);
-    setPendingDelete(null);
+    setSite(DEFAULT_SITE);
+    resetFormState();
   }, [open]);
 
   useEffect(() => {
@@ -73,16 +114,17 @@ export default function AdminDialog({ open, onClose }) {
 
   const lists = {
     [AGENT_LISTS.REGULAR]: { label: "Agent Utama", list: store.agentMaster },
-    [AGENT_LISTS.SUPPORT]: { label: "Support", list: store.supportMaster },
+    [AGENT_LISTS.SUPPORT]: { label: "Agent Support", list: store.supportMaster },
   };
   const active = lists[tab];
-  const removedAgents = getRemovedAgents(tab);
+  const removedAgents = getRemovedAgents(tab, site);
 
   const keyword = query.trim().toLowerCase();
   const filtered = keyword
     ? active.list.filter(
         (agent) =>
           agent.name.toLowerCase().includes(keyword) ||
+          String(agent.channel || "").toLowerCase().includes(keyword) ||
           String(agent.ldap || "").toLowerCase().includes(keyword)
       )
     : active.list;
@@ -97,29 +139,74 @@ export default function AdminDialog({ open, onClose }) {
     setLoginError("Username atau password salah.");
   }
 
+  function switchSite(next) {
+    setSite(next);
+    resetFormState();
+  }
+
   function switchTab(next) {
     setTab(next);
     setQuery("");
-    setNewName("");
-    setNewLdap("");
+    setNewStatus(next);
     setFormMessage(null);
     setPendingDelete(null);
+    setEditing(null);
   }
 
   function submitAdd(event) {
     event.preventDefault();
+    const payload = { name: newName, channel: newChannel };
     const result =
-      tab === AGENT_LISTS.REGULAR
-        ? store.addRegular({ name: newName, ldap: newLdap })
-        : store.addSupport({ name: newName, ldap: newLdap });
+      newStatus === AGENT_LISTS.REGULAR
+        ? store.addRegular(payload)
+        : store.addSupport(payload);
 
     if (result.ok) {
-      setFormMessage({ tone: "success", text: `Ditambahkan ke ${active.label}.` });
+      setFormMessage({
+        tone: "success",
+        text: `${newName.trim()} ditambahkan ke ${AGENT_STATUS_LABELS[newStatus]}.`,
+      });
       setNewName("");
-      setNewLdap("");
+      setNewChannel("");
     } else {
       setFormMessage({ tone: "danger", text: result.message });
     }
+  }
+
+  function startEdit(agent) {
+    setEditing({
+      key: agent.key,
+      name: agent.name,
+      channel: agent.channel || "",
+      status: tab,
+    });
+    setFormMessage(null);
+    setPendingDelete(null);
+  }
+
+  function submitEdit(event) {
+    event.preventDefault();
+    if (!editing) return;
+
+    const result = store.update(tab, editing.key, {
+      name: editing.name,
+      channel: editing.channel,
+      status: editing.status,
+    });
+
+    if (!result.ok) {
+      setFormMessage({ tone: "danger", text: result.message });
+      return;
+    }
+
+    const moved = editing.status !== tab;
+    setFormMessage({
+      tone: "success",
+      text: moved
+        ? `Agent dipindahkan ke ${AGENT_STATUS_LABELS[editing.status]}.`
+        : "Data agent diperbarui.",
+    });
+    setEditing(null);
   }
 
   function handleDelete(key) {
@@ -136,6 +223,59 @@ export default function AdminDialog({ open, onClose }) {
   function handleRestore(key) {
     if (tab === AGENT_LISTS.REGULAR) store.restoreRegular(key);
     else store.restoreSupport(key);
+  }
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    setImporting(true);
+    setFormMessage(null);
+
+    try {
+      const result = await readAgentWorkbook(file);
+      if (!result.ok) {
+        setImportState(null);
+        setFormMessage({ tone: "danger", text: result.message });
+        return;
+      }
+
+      setImportState({
+        fileName: file.name,
+        preview: buildAgentImportPreview(site, result.rows),
+      });
+      setImportMode(IMPORT_MODES.MERGE);
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  function runImport() {
+    if (!importState) return;
+
+    const rows = importState.preview.rows
+      .filter((row) => !row.error)
+      .map((row) => ({ name: row.name, channel: row.channel, status: row.status }));
+
+    const result = store.importAgents(rows, importMode);
+    if (!result.ok) {
+      setFormMessage({ tone: "danger", text: result.message });
+      return;
+    }
+
+    const skipped = result.skipped || [];
+    setFormMessage({
+      tone: skipped.length > 0 ? "warning" : "success",
+      text:
+        `${result.imported} agent diimpor ke site ${SITE_LABELS[site]} ` +
+        `(${importMode === IMPORT_MODES.REPLACE ? "mengganti master" : "menambah data"}).` +
+        (skipped.length > 0
+          ? ` ${skipped.length} baris dilewati: ${skipped
+              .slice(0, 3)
+              .map((item) => item.name)
+              .join(", ")}${skipped.length > 3 ? ", ..." : ""}.`
+          : ""),
+    });
+    setImportState(null);
   }
 
   return (
@@ -159,8 +299,8 @@ export default function AdminDialog({ open, onClose }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.99 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={`relative my-auto flex max-h-[90vh] w-full flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-[0_18px_50px_rgba(16,24,40,0.22)] ${
-              authed ? "max-w-3xl" : "max-w-sm"
+            className={`relative my-auto flex max-h-[92vh] w-full flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-[0_18px_50px_rgba(16,24,40,0.22)] ${
+              authed ? "max-w-4xl" : "max-w-sm"
             }`}
           >
             {authed ? (
@@ -172,11 +312,11 @@ export default function AdminDialog({ open, onClose }) {
                     </span>
                     <div>
                       <h2 id="admin-title" className="text-[13px] font-bold text-slate-800">
-                        Pengaturan Daftar Agent
+                        Master Data Agent
                       </h2>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        Daftar dasar tidak diubah - perubahan disimpan di browser ini dan bisa
-                        dibalik.
+                        Jakarta dan Jogja punya master agent sendiri. Perubahan disimpan di
+                        browser ini dan bisa dibalik.
                       </p>
                     </div>
                   </div>
@@ -190,11 +330,26 @@ export default function AdminDialog({ open, onClose }) {
                   </button>
                 </header>
 
-                {/* Tabs */}
+                {/* Pilih site */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-500">
+                      Site
+                    </span>
+                    <SiteTabs site={site} onChange={switchSite} idPrefix="admin-site" />
+                  </div>
+                  <p className="tnum text-[10.5px] font-semibold text-slate-500">
+                    {SITE_LABELS[site]}: {store.masterCount} Agent Utama &middot;{" "}
+                    {store.supportCount} Agent Support
+                  </p>
+                </div>
+
+                {/* Kategori */}
                 <div className="flex items-center gap-1 border-b border-slate-200 px-4 pt-2.5">
                   {[AGENT_LISTS.REGULAR, AGENT_LISTS.SUPPORT].map((id) => {
                     const isActive = tab === id;
-                    const count = id === AGENT_LISTS.REGULAR ? store.masterCount : store.supportCount;
+                    const count =
+                      id === AGENT_LISTS.REGULAR ? store.masterCount : store.supportCount;
                     return (
                       <button
                         key={id}
@@ -209,7 +364,7 @@ export default function AdminDialog({ open, onClose }) {
                         <Users size={12.5} />
                         {lists[id].label}
                         <span
-                          id={id === AGENT_LISTS.REGULAR ? "admin-regular-count" : "admin-support-count"}
+                          id={`admin-${id}-count`}
                           className="tnum rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-500"
                         >
                           {count}
@@ -220,13 +375,185 @@ export default function AdminDialog({ open, onClose }) {
                 </div>
 
                 <div className="sd-scroll flex-1 overflow-y-auto px-4 py-3.5">
-                  {/* Tambah agent */}
-                  <form onSubmit={submitAdd} className="rounded-md border border-line bg-surface p-3">
+                  {/* Aksi utama */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[160px] flex-1">
+                      <Search
+                        size={13}
+                        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <input
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={`Cari nama / channel / LDAP di ${SITE_LABELS[site]}...`}
+                        aria-label={`Cari agent ${SITE_LABELS[site]}`}
+                        className={`${INPUT} pl-7`}
+                      />
+                    </div>
+
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="hidden"
+                      onChange={(e) => {
+                        const picked = e.target.files?.[0];
+                        if (picked) handleImportFile(picked);
+                      }}
+                    />
+                    <button
+                      id="admin-import"
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      disabled={importing}
+                      className={OUTLINE_BTN}
+                      title="Import master agent dari Excel"
+                    >
+                      <Upload size={13} />
+                      {importing ? "Membaca..." : "Import Excel"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab(AGENT_LISTS.REGULAR);
+                        setNewStatus(AGENT_LISTS.REGULAR);
+                        setFormMessage(null);
+                        document.getElementById("admin-add-name")?.focus();
+                      }}
+                      className={PRIMARY_BTN}
+                    >
+                      <UserPlus size={13} />
+                      Tambah Agent
+                    </button>
+                  </div>
+
+                  {formMessage ? (
+                    <p
+                      role="status"
+                      className={`mt-2 text-[11px] font-medium ${
+                        STATUS_TONE[formMessage.tone] || "text-slate-600"
+                      }`}
+                    >
+                      {formMessage.text}
+                    </p>
+                  ) : null}
+
+                  {/* Preview import */}
+                  {importState ? (
+                    <div className="mt-3 rounded-md border border-steel-200 bg-steel-50/60 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="truncate text-[11.5px] font-bold text-slate-700">
+                          Preview import: {importState.fileName}
+                        </p>
+                        <p className="tnum text-[10.5px] font-semibold text-slate-500">
+                          {importState.preview.validCount} valid &middot;{" "}
+                          {importState.preview.utama} utama &middot;{" "}
+                          {importState.preview.support} support &middot;{" "}
+                          {importState.preview.duplicateCount} duplikat
+                          {importState.preview.invalidCount > 0
+                            ? ` · ${importState.preview.invalidCount} invalid`
+                            : ""}
+                        </p>
+                      </div>
+
+                      {importState.preview.duplicateCount + importState.preview.invalidCount >
+                      0 ? (
+                        <p className="mt-1.5 text-[10.5px] font-medium text-amber-700">
+                          Baris bermasalah ditandai merah dan tidak ikut diimpor (mode tambah).
+                        </p>
+                      ) : null}
+
+                      <div className="sd-scroll mt-2 max-h-[160px] overflow-y-auto rounded border border-line bg-white">
+                        <table className="w-full border-collapse text-left text-[11px]">
+                          <thead className="sticky top-0 bg-[#E7EDF4] text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#1F4E79]">
+                            <tr>
+                              <th className="px-2 py-1.5">Baris</th>
+                              <th className="px-2 py-1.5">Agent</th>
+                              <th className="px-2 py-1.5">Chanel</th>
+                              <th className="px-2 py-1.5">Status</th>
+                              <th className="px-2 py-1.5">Keterangan</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {importState.preview.rows.map((row) => (
+                              <tr
+                                key={row.rowNumber}
+                                className={`border-t border-line/70 ${
+                                  row.reason ? "bg-red-50/60" : ""
+                                }`}
+                              >
+                                <td className="tnum px-2 py-1.5 text-slate-400">{row.rowNumber}</td>
+                                <td className="px-2 py-1.5 text-slate-700">{row.name || "-"}</td>
+                                <td className="px-2 py-1.5 text-slate-500">{row.channel || "-"}</td>
+                                <td className="px-2 py-1.5 text-slate-500">
+                                  {row.status
+                                    ? AGENT_STATUS_LABELS[row.status]
+                                    : row.rawStatus || "-"}
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  {row.reason ? (
+                                    <span className="font-medium text-red-600">{row.reason}</span>
+                                  ) : (
+                                    <span className="text-success-600">Siap diimpor</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                        {[
+                          [IMPORT_MODES.MERGE, "Tambahkan ke master (data lama tetap ada)"],
+                          [IMPORT_MODES.REPLACE, "Ganti seluruh master site ini"],
+                        ].map(([value, label]) => (
+                          <label
+                            key={value}
+                            className="flex items-center gap-1.5 text-[11px] text-slate-600"
+                          >
+                            <input
+                              type="radio"
+                              name="admin-import-mode"
+                              value={value}
+                              checked={importMode === value}
+                              onChange={() => setImportMode(value)}
+                              className="accent-brand-600"
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={runImport}
+                          disabled={importState.preview.validCount === 0}
+                          className={PRIMARY_BTN}
+                        >
+                          <Check size={13} />
+                          Import {SITE_LABELS[site]}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setImportState(null)}
+                          className={OUTLINE_BTN}
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* Tambah manual */}
+                  <form onSubmit={submitAdd} className="mt-3 rounded-md border border-line bg-surface p-3">
                     <p className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-500">
                       <UserPlus size={12} />
-                      Tambah {active.label}
+                      Tambah agent manual
                     </p>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                    <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_128px_auto]">
                       <div>
                         <label htmlFor="admin-add-name" className={LABEL}>
                           Nama agent
@@ -240,16 +567,30 @@ export default function AdminDialog({ open, onClose }) {
                         />
                       </div>
                       <div>
-                        <label htmlFor="admin-add-ldap" className={LABEL}>
-                          LDAP (opsional)
+                        <label htmlFor="admin-add-channel" className={LABEL}>
+                          Chanel (opsional)
                         </label>
                         <input
-                          id="admin-add-ldap"
-                          value={newLdap}
-                          onChange={(e) => setNewLdap(e.target.value)}
-                          placeholder="Contoh: VADS.BUDIS"
+                          id="admin-add-channel"
+                          value={newChannel}
+                          onChange={(e) => setNewChannel(e.target.value)}
+                          placeholder="Contoh: XL Home Prio WABA"
                           className={INPUT}
                         />
+                      </div>
+                      <div>
+                        <label htmlFor="admin-add-status" className={LABEL}>
+                          Kategori
+                        </label>
+                        <select
+                          id="admin-add-status"
+                          value={newStatus}
+                          onChange={(e) => setNewStatus(e.target.value)}
+                          className={INPUT}
+                        >
+                          <option value={AGENT_LISTS.REGULAR}>Agent Utama</option>
+                          <option value={AGENT_LISTS.SUPPORT}>Agent Support</option>
+                        </select>
                       </div>
                       <div className="flex items-end">
                         <button
@@ -263,105 +604,164 @@ export default function AdminDialog({ open, onClose }) {
                         </button>
                       </div>
                     </div>
-                    {formMessage ? (
-                      <p
-                        role="status"
-                        className={`mt-2 text-[11px] font-medium ${
-                          formMessage.tone === "success" ? "text-success-600" : "text-red-600"
-                        }`}
-                      >
-                        {formMessage.text}
-                      </p>
-                    ) : null}
                   </form>
-
-                  {/* Cari */}
-                  <div className="relative mt-3.5">
-                    <Search
-                      size={13}
-                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
-                    <input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={`Cari di ${active.label}...`}
-                      aria-label={`Cari di ${active.label}`}
-                      className={`${INPUT} pl-7`}
-                    />
-                  </div>
 
                   {/* Daftar */}
                   <p className="mt-3 text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-400">
-                    {filtered.length} dari {active.list.length} agent
+                    {filtered.length} dari {active.list.length} {active.label} &middot; site{" "}
+                    {SITE_LABELS[site]}
                   </p>
-                  <ul id="admin-list" className="mt-1.5 divide-y divide-line rounded-md border border-line">
-                    {filtered.slice(0, 400).map((agent) => {
-                      const key = agentKey(agent);
-                      const added = isAddedAgent(tab, agent);
-                      const confirming = pendingDelete === key;
-                      return (
-                        <li
-                          key={key}
-                          className="flex items-center gap-2 bg-white px-2.5 py-1.5 transition-colors hover:bg-slate-50"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[12.5px] font-medium text-ink" title={agent.name}>
-                              {agent.name}
-                            </p>
-                            {agent.ldap ? (
-                              <p className="tnum truncate text-[10.5px] text-slate-400">{agent.ldap}</p>
-                            ) : null}
-                          </div>
 
-                          {added ? (
-                            <span className="shrink-0 rounded border border-steel-100 bg-steel-50 px-1.5 py-0.5 text-[10px] font-semibold text-steel-700">
-                              Ditambahkan
-                            </span>
-                          ) : null}
+                  <div className="mt-1.5 overflow-hidden rounded-md border border-line">
+                    <div className="grid grid-cols-[1fr_110px_96px] gap-2 border-b border-line bg-[#E7EDF4] px-2.5 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#1F4E79]">
+                      <span>Agent / Chanel</span>
+                      <span>Kategori</span>
+                      <span className="text-right">Aksi</span>
+                    </div>
 
-                          {confirming ? (
-                            <span className="flex shrink-0 items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(key)}
-                                className="focus-ring rounded bg-red-600 px-2 py-1 text-[10px] font-bold uppercase text-white transition-colors hover:bg-red-700"
-                              >
-                                Hapus
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setPendingDelete(null)}
-                                className="focus-ring rounded border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase text-slate-500 transition-colors hover:bg-slate-100"
-                              >
-                                Batal
-                              </button>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(key)}
-                              className="focus-ring shrink-0 rounded p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600"
-                              aria-label={`Hapus ${agent.name}`}
-                              title="Hapus dari daftar"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
                     {filtered.length === 0 ? (
-                      <li className="bg-white px-2.5 py-4 text-center text-[11.5px] text-slate-400">
+                      <p className="bg-white px-2.5 py-4 text-center text-[11.5px] text-slate-400">
                         Tidak ada agent yang cocok.
-                      </li>
+                      </p>
                     ) : null}
-                  </ul>
+
+                    <ul id="admin-list" className="divide-y divide-line">
+                      {filtered.slice(0, 400).map((agent) => {
+                        const key = agent.key || agentKey(agent);
+                        const isEditing = editing && editing.key === key;
+                        const confirming = pendingDelete === key;
+                        const added = isAddedAgent(tab, agent, site);
+                        const edited = isEditedAgent(tab, agent, site);
+
+                        if (isEditing) {
+                          return (
+                            <li key={key} className="bg-brand-50/40 px-2.5 py-2">
+                              <form onSubmit={submitEdit} className="grid gap-2 sm:grid-cols-[1fr_1fr_120px_auto]">
+                                <input
+                                  value={editing.name}
+                                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                                  className={INPUT}
+                                  aria-label="Nama agent"
+                                />
+                                <input
+                                  value={editing.channel}
+                                  onChange={(e) =>
+                                    setEditing({ ...editing, channel: e.target.value })
+                                  }
+                                  placeholder="Chanel"
+                                  className={INPUT}
+                                  aria-label="Chanel agent"
+                                />
+                                <select
+                                  value={editing.status}
+                                  onChange={(e) =>
+                                    setEditing({ ...editing, status: e.target.value })
+                                  }
+                                  className={INPUT}
+                                  aria-label="Kategori agent"
+                                >
+                                  <option value={AGENT_LISTS.REGULAR}>Agent Utama</option>
+                                  <option value={AGENT_LISTS.SUPPORT}>Agent Support</option>
+                                </select>
+                                <div className="flex items-center gap-1">
+                                  <button type="submit" className="focus-ring rounded bg-brand-600 px-2 py-2 text-[10px] font-bold uppercase text-white hover:bg-brand-700">
+                                    Simpan
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditing(null)}
+                                    className="focus-ring rounded border border-slate-200 px-2 py-2 text-[10px] font-bold uppercase text-slate-500 hover:bg-slate-100"
+                                  >
+                                    Batal
+                                  </button>
+                                </div>
+                              </form>
+                            </li>
+                          );
+                        }
+
+                        return (
+                          <li
+                            key={key}
+                            className="grid grid-cols-[1fr_110px_96px] items-center gap-2 bg-white px-2.5 py-1.5 transition-colors hover:bg-slate-50"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate text-[12.5px] font-medium text-ink" title={agent.name}>
+                                {agent.name}
+                              </p>
+                              <p className="truncate text-[10.5px] text-slate-400">
+                                {[agent.channel, agent.ldap].filter(Boolean).join(" · ") || "-"}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {AGENT_STATUS_LABELS[tab]}
+                              </span>
+                              {added ? (
+                                <span className="rounded border border-steel-100 bg-steel-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-steel-700">
+                                  Baru
+                                </span>
+                              ) : null}
+                              {edited ? (
+                                <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-700">
+                                  Diedit
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div className="flex items-center justify-end gap-0.5">
+                              {confirming ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(key)}
+                                    className="focus-ring rounded bg-red-600 px-2 py-1 text-[10px] font-bold uppercase text-white transition-colors hover:bg-red-700"
+                                  >
+                                    Hapus
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPendingDelete(null)}
+                                    className="focus-ring rounded border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase text-slate-500 transition-colors hover:bg-slate-100"
+                                  >
+                                    Batal
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => startEdit(agent)}
+                                    className="focus-ring rounded p-1.5 text-slate-300 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                                    aria-label={`Edit ${agent.name}`}
+                                    title="Edit / ubah kategori"
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDelete(key)}
+                                    className="focus-ring rounded p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600"
+                                    aria-label={`Hapus ${agent.name}`}
+                                    title="Hapus dari daftar"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
 
                   {/* Yang dihapus */}
                   {removedAgents.length > 0 ? (
                     <div className="mt-4 rounded-md border border-amber-200 bg-amber-50/60 px-3 py-3">
                       <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-amber-700">
-                        Dihapus dari {active.label} ({removedAgents.length})
+                        Dihapus dari {active.label} (site {SITE_LABELS[site]}) ({removedAgents.length})
                       </p>
                       <ul className="mt-2 space-y-1.5">
                         {removedAgents.map((agent) => {
@@ -370,11 +770,6 @@ export default function AdminDialog({ open, onClose }) {
                             <li key={key} className="flex items-center gap-2">
                               <span className="min-w-0 flex-1 truncate text-[11.5px] text-slate-600">
                                 {agent.name}
-                                {agent.ldap ? (
-                                  <span className="tnum ml-1.5 text-[10.5px] text-slate-400">
-                                    {agent.ldap}
-                                  </span>
-                                ) : null}
                               </span>
                               <button
                                 type="button"
@@ -399,12 +794,17 @@ export default function AdminDialog({ open, onClose }) {
                     onClick={() => {
                       store.reset();
                       setPendingDelete(null);
-                      setFormMessage({ tone: "success", text: "Daftar dikembalikan ke kondisi awal." });
+                      setEditing(null);
+                      setImportState(null);
+                      setFormMessage({
+                        tone: "success",
+                        text: `Master agent ${SITE_LABELS[site]} dikembalikan ke kondisi awal.`,
+                      });
                     }}
-                    className="focus-ring inline-flex items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-slate-600 transition-colors hover:bg-slate-100"
+                    className={OUTLINE_BTN}
                   >
                     <RotateCcw size={12} />
-                    Kembalikan daftar awal
+                    Kembalikan master {SITE_LABELS[site]}
                   </button>
                   <button type="button" onClick={onClose} className={PRIMARY_BTN}>
                     Selesai
@@ -419,7 +819,7 @@ export default function AdminDialog({ open, onClose }) {
                       Login Admin
                     </h2>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      Masuk untuk mengelola daftar Agent Utama dan Support.
+                      Masuk untuk mengelola master agent Jakarta dan Jogja.
                     </p>
                   </div>
                   <button

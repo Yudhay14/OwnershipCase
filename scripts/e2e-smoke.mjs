@@ -1,11 +1,12 @@
 /**
  * Browser smoke test: drives the real UI in installed Chrome.
  *
- * Memverifikasi konsep "Operational Workspace":
- *  - LEFT  : control panel (input + filter + tombol)
- *  - RIGHT : workspace hasil (metric bar + table dengan scroll sendiri)
- * dan seluruh alur operator: upload 4 file -> tanggal -> Munculkan Data ->
- * Bagi Checker -> Export Excel.
+ * Memverifikasi konsep "Operational Workspace" + pemisahan site:
+ *  - LEFT  : control panel (GAP / SCH / WCT + filter + tombol)
+ *  - RIGHT : workspace hasil (tab site, metric bar, table scroll sendiri)
+ * dan alur operator per site: pilih tab -> upload 3 file -> tanggal ->
+ * Munculkan Data -> Bagi Checker -> Export Excel. Hasil Jakarta dan Jogja
+ * harus tetap terpisah saat tab berganti.
  *
  * Usage: node scripts/e2e-smoke.mjs [baseUrl]
  */
@@ -69,21 +70,32 @@ async function readMetric(label, expected) {
   return page.$eval(`[data-metric="${label}"]`, (el) => el.textContent.trim());
 }
 
+async function upload(inputIndex, file) {
+  await page.locator('input[type="file"]').nth(inputIndex).setInputFiles(file);
+}
+
+async function headerStatus(label) {
+  return page.locator("header").getByText(label).locator("..").innerText();
+}
+
 /* ------------------------------------------------------------- struktur */
 check(
-  "workspace header shows Ownership Digital",
-  await page.getByRole("heading", { name: "Ownership Digital" }).isVisible()
+  "workspace header shows Penarikan CO",
+  await page.getByRole("heading", { name: "Penarikan CO" }).isVisible()
 );
-check("empty state is shown before processing", await page.getByText("Belum ada data").isVisible());
+check("empty state is shown before processing", await page.getByText("Belum ada hasil Jakarta").isVisible());
 check(
-  "date filter helper text is removed",
+  "old date filter helper text is removed",
   (await page
     .getByText("Checker hanya dibagikan ke agent dengan schedule mulai jam 05 sampai 14.")
     .count()) === 0
 );
 
-const masterBlock = await page.locator("header").getByText("Master Agent").locator("..").innerText();
-check("header shows Master Agent 234", /234/.test(masterBlock), masterBlock.replace(/\s+/g, " "));
+check("site tab Jakarta exists", await page.locator("#site-tab-jakarta").isVisible());
+check("site tab Jogja exists", await page.locator("#site-tab-jogja").isVisible());
+
+const masterBlock = await headerStatus("Master Agent");
+check("header shows Master Agent Jakarta 97", /97/.test(masterBlock), masterBlock.replace(/\s+/g, " "));
 
 // Label menu harus muat di dalam rail - pernah kejadian "Ownership" meluber keluar.
 const railLabels = await page.evaluate(() =>
@@ -143,48 +155,40 @@ check(
 
 /* ------------------------------------------------------- field control panel */
 for (const label of [
-  "1. File Log Biasa",
-  "2. File CO WCT",
-  "3. File Schedule Jakarta",
-  "4. File Schedule Jogja",
-  "5. Filter Tanggal Log",
+  "1. File GAP (Log Biasa)",
+  "2. File SCH (Schedule)",
+  "3. File WCT",
+  "4. Filter Tanggal Log",
 ]) {
   check(`left panel shows "${label}"`, await page.getByText(label, { exact: true }).isVisible());
 }
+check(
+  "only one SCH input exists (no separate Jakarta/Jogja SCH)",
+  (await page.getByText("File Schedule Jakarta").count()) === 0 &&
+    (await page.getByText("File Schedule Jogja").count()) === 0
+);
 check(
   "schedule sheet/column info rows are removed",
   (await page.getByText("Sheet: Absenteeism").count()) === 0 &&
     (await page.getByText("Sheet: Absenteism").count()) === 0
 );
 
-/* ----------------------------------------------------------------- files */
-async function upload(inputIndex, file) {
-  await page.locator('input[type="file"]').nth(inputIndex).setInputFiles(file);
-}
-
+/* ------------------------------------------------------------- Jakarta flow */
 await upload(0, fixture("LogBiasa.xlsx"));
-await upload(1, fixture("CO_WCT.xlsx"));
-await upload(2, fixture("ScheduleJakarta.xlsx"));
-await upload(3, fixture("ScheduleJogja.xlsx"));
-await page.waitForTimeout(600);
+await upload(1, fixture("ScheduleJakarta.xlsx"));
+await upload(2, fixture("CO_WCT.xlsx"));
+await page.waitForTimeout(700);
 
 check(
-  "Schedule Jakarta toast is shown",
-  await page.getByText(/Schedule Jakarta berhasil diproses: 3 agent terpetakan\./).isVisible()
+  "Jakarta SCH toast is shown",
+  await page.getByText(/SCH Jakarta berhasil diproses: 2 agent terpetakan\./).isVisible()
 );
 check(
-  "Schedule Jogja toast is shown",
-  await page.getByText(/Schedule Jogja berhasil diproses: 1 agent terpetakan\./).isVisible()
+  "header eligible checker shows 1 for Jakarta",
+  /1/.test(await headerStatus("Eligible Checker")),
+  (await headerStatus("Eligible Checker")).replace(/\s+/g, " ")
 );
 
-const eligibleHeader = await page
-  .locator("header")
-  .getByText("Eligible Checker")
-  .locator("..")
-  .innerText();
-check("header eligible checker shows 3", /3/.test(eligibleHeader), eligibleHeader.replace(/\s+/g, " "));
-
-/* ------------------------------------------------------------ processing */
 await page.getByRole("button", { name: /1\. Munculkan Data/ }).click();
 check(
   "warns when no main date is chosen",
@@ -197,17 +201,14 @@ await page.waitForFunction(() => document.querySelectorAll("table tbody tr").len
   timeout: 15000,
 });
 
-check("Total Case Biasa = 2", (await readMetric("Total Case Biasa", "2")) === "2");
+check("Total Case GAP = 2", (await readMetric("Total Case GAP", "2")) === "2");
 check("Total Case WCT = 3", (await readMetric("Total Case WCT", "3")) === "3");
-check(
-  "Case Redistribusi = 0 before distribution",
-  (await readMetric("Case Redistribusi", "0")) === "0"
-);
-check("Agent WCT Eligible = 3", (await readMetric("Agent WCT Eligible", "3")) === "3");
+check("Case Redistribusi = 0 before distribution", (await readMetric("Case Redistribusi", "0")) === "0");
+check("Agent WCT Eligible = 1", (await readMetric("Agent WCT Eligible", "1")) === "1");
 
 const rowTexts = await page.locator("table tbody tr").allInnerTexts();
 const allText = rowTexts.join(" \n ");
-check("table has 5 rows", rowTexts.length === 5, `rows=${rowTexts.length}`);
+check("Jakarta table has 5 rows", rowTexts.length === 5, `rows=${rowTexts.length}`);
 check("unknown creator row is dropped", !allText.includes("Not A Real Agent"));
 check("WCT creator is preserved", allText.includes("Eka Arsyad Handayani"));
 check("Support schedule badge is shown", allText.includes("Support"));
@@ -232,18 +233,15 @@ check(
   workspaceBox.y + workspaceBox.height <= (await page.evaluate(() => window.innerHeight)) + 1
 );
 
-/* ----------------------------------------------------------- distribute */
+/* ----------------------------------------------------------- distribute JKT */
 await page.getByRole("button", { name: /2\. Bagi Checker/ }).click();
 check(
-  "distribution toast is shown",
+  "Jakarta distribution toast is shown",
   await page
-    .getByText(/Checker berhasil dibagi\. 2 case masuk redistribusi ke 3 agent duty 05-14\./)
+    .getByText(/Jakarta: checker berhasil dibagi\. 4 case masuk redistribusi ke 1 agent duty 05-14\./)
     .isVisible()
 );
-check(
-  "Case Redistribusi = 2 after distribution",
-  (await readMetric("Case Redistribusi", "2")) === "2"
-);
+check("Case Redistribusi = 4 after distribution", (await readMetric("Case Redistribusi", "4")) === "4");
 
 const afterRows = await page.locator("table tbody tr").allInnerTexts();
 check(
@@ -251,14 +249,17 @@ check(
   afterRows.some((r) => r.includes("CASE-2") && r.includes("Yulia Prihatini"))
 );
 check(
-  "Support case is redistributed to Arpin",
-  afterRows.some((r) => r.includes("W-2") && r.includes("Arpin"))
+  "Support case is redistributed to Yulia",
+  afterRows.some((r) => r.includes("W-2") && r.includes("Yulia Prihatini"))
 );
 check(
   "checker badge preserves agent name casing",
   afterRows.some((r) => r.includes("Yulia Prihatini"))
 );
-check("schedule badge keeps the raw code casing", rowTexts.some((r) => r.includes("6a")));
+check(
+  "support agent schedule row is ignored",
+  !rowTexts.some((r) => r.includes("6a"))
+);
 check("category badge is uppercased", rowTexts.every((r) => !r.includes("Biasa") && !r.includes("Wct")));
 
 /* --------------------------------------------------------------- export */
@@ -309,11 +310,104 @@ check("export header has a coloured fill", stylesXml.includes("1F4E79"));
 check("export header font is white and bold", stylesXml.includes("FFFFFFFF"));
 check("export cells are centred", stylesXml.includes('horizontal="center"'));
 check("export cells have thin borders", /<left style="thin"/.test(stylesXml));
-check(
-  "export header row is frozen",
-  /<pane[^>]*state="frozen"/.test(sheetXml)
-);
+check("export header row is frozen", /<pane[^>]*state="frozen"/.test(sheetXml));
 check("export has an autofilter", sheetXml.includes("<autoFilter"));
+
+/* ------------------------------------------------------------- Jogja flow */
+await page.locator("#site-tab-jogja").click();
+await page.waitForTimeout(400);
+
+check(
+  "switching to Jogja shows the Jogja empty state",
+  await page.getByText("Belum ada hasil Jogja").isVisible()
+);
+check(
+  "Jogja tab has its own master agent count",
+  /201/.test(await headerStatus("Master Agent")),
+  (await headerStatus("Master Agent")).replace(/\s+/g, " ")
+);
+check("Jogja upload fields are empty", (await page.getByText("Choose File").count()) === 3);
+
+await upload(0, fixture("LogBiasaJogja.xlsx"));
+await upload(1, fixture("ScheduleJogja.xlsx"));
+await upload(2, fixture("CO_WCTJogja.xlsx"));
+await page.waitForTimeout(700);
+
+check(
+  "Jogja SCH toast is shown",
+  await page.getByText(/SCH Jogja berhasil diproses: 2 agent terpetakan\./).isVisible()
+);
+
+await page.getByRole("button", { name: /1\. Munculkan Data/ }).click();
+await page.waitForFunction(() => document.querySelectorAll("table tbody tr").length > 0, null, {
+  timeout: 15000,
+});
+
+check("Jogja Total Case GAP = 1", (await readMetric("Total Case GAP", "1")) === "1");
+check("Jogja Total Case WCT = 1", (await readMetric("Total Case WCT", "1")) === "1");
+check("Jogja Agent WCT Eligible = 1", (await readMetric("Agent WCT Eligible", "1")) === "1");
+
+const jogjaRowTexts = await page.locator("table tbody tr").allInnerTexts();
+const jogjaText = jogjaRowTexts.join(" \n ");
+check("Jogja table has 2 rows", jogjaRowTexts.length === 2, `rows=${jogjaRowTexts.length}`);
+check("Jogja table has no Jakarta case", !jogjaText.includes("CASE-2") && !jogjaText.includes("W-2"));
+check("Jogja table keeps Jogja cases", jogjaText.includes("JOG-1") && jogjaText.includes("JW-1"));
+
+await page.getByRole("button", { name: /2\. Bagi Checker/ }).click();
+check(
+  "Jogja distribution toast is shown",
+  await page
+    .getByText(/Jogja: checker berhasil dibagi\. 1 case masuk redistribusi ke 1 agent duty 05-14\./)
+    .isVisible()
+);
+const jogjaAfter = await page.locator("table tbody tr").allInnerTexts();
+check(
+  "Jogja cases go to the Jogja agent",
+  jogjaAfter.every((row) => row.includes("Sidiq Arief Rivai"))
+);
+check(
+  "Jakarta agent never appears as Jogja checker",
+  !jogjaAfter.some((row) => row.includes("Yulia Prihatini"))
+);
+
+/* ---------------------------------------------------- hasil per site tetap */
+await page.locator("#site-tab-jakarta").click();
+await page.waitForTimeout(400);
+check("Jakarta result is restored", (await page.locator("table tbody tr").count()) === 5);
+check(
+  "Jakarta redistribution count is restored",
+  (await readMetric("Case Redistribusi", "4")) === "4"
+);
+check(
+  "Jogja rows do not leak into Jakarta",
+  !(await page.locator("table tbody tr").allInnerTexts()).join(" ").includes("JOG-1")
+);
+
+/* --------------------------------------------------------------- riwayat */
+await page.getByRole("button", { name: "Riwayat" }).click();
+await page.waitForTimeout(350);
+const historyDialog = page.getByRole("dialog");
+check(
+  "history dialog opens",
+  await page.getByRole("heading", { name: "Riwayat Penarikan CO" }).isVisible()
+);
+check(
+  "history shows the Jakarta run",
+  (await historyDialog.getByText(/5 case · 4 redistribusi/).count()) > 0
+);
+await page.locator("#history-site-tab-jogja").click();
+await page.waitForTimeout(300);
+check(
+  "history switches to the Jogja run independently",
+  (await historyDialog.getByText(/2 case · 1 redistribusi/).count()) > 0
+);
+check(
+  "Jogja history recap only lists the Jogja agent",
+  (await historyDialog.getByText("Sidiq Arief Rivai").count()) > 0 &&
+    (await historyDialog.getByText("Yulia Prihatini").count()) === 0
+);
+await page.keyboard.press("Escape");
+await page.waitForTimeout(350);
 
 /* ---------------------------------------------------------------- bantuan */
 await page.getByRole("button", { name: "Bantuan" }).click();
@@ -325,6 +419,10 @@ check(
   await page.getByRole("heading", { name: "Cara Penggunaan" }).isVisible()
 );
 check("help dialog lists the 6 steps", (await dialog.locator("ol > li").count()) === 6);
+check(
+  "help dialog explains the site tabs",
+  (await page.getByText(/Pilih Jakarta atau Jogja di header/).count()) > 0
+);
 
 await page.keyboard.press("Escape");
 await page.waitForTimeout(350);
@@ -370,7 +468,7 @@ check(
   await page.getByRole("heading", { name: "GAP CO" }).isVisible()
 );
 check(
-  "Ownership control panel is unmounted while GAP CO is active",
+  "CO control panel is unmounted while GAP CO is active",
   (await page.locator("#control-panel").count()) === 0
 );
 check(
@@ -473,7 +571,7 @@ check(
 await page.getByRole("button", { name: "Ownership" }).click();
 await page.waitForTimeout(350);
 check(
-  "switching back restores the Ownership control panel",
+  "switching back restores the CO control panel",
   await page.locator("#control-panel").isVisible()
 );
 
@@ -495,45 +593,58 @@ await page.locator("#admin-pass").fill("Password*14");
 await page.getByRole("button", { name: "Masuk" }).click();
 await page.waitForTimeout(300);
 check(
-  "correct credentials open the agent panel",
-  (await page.locator("#admin-regular-count").innerText()).trim() === "234"
+  "correct credentials open the site master panel",
+  (await page.locator("#admin-regular-count").innerText()).trim() === "97"
+);
+check(
+  "admin shows the site's Support count",
+  (await page.locator("#admin-support-count").innerText()).trim() === "31"
 );
 
 await page.locator("#admin-add-name").fill("Test Admin Agent");
-await page.locator("#admin-add-ldap").fill("VADS.TESTADMIN");
+await page.locator("#admin-add-channel").fill("XL Home Prio WABA");
 await page.locator("#admin-add-submit").click();
 await page.waitForTimeout(250);
 check(
-  "adding an agent increases the Agent Utama count",
-  (await page.locator("#admin-regular-count").innerText()).trim() === "235"
+  "adding an agent increases the Jakarta Agent Utama count",
+  (await page.locator("#admin-regular-count").innerText()).trim() === "98"
 );
+
+// Agent Jakarta tidak boleh muncul di master Jogja.
+await page.locator("#admin-site-tab-jogja").click();
+await page.waitForTimeout(250);
+check(
+  "admin site switch shows the Jogja master",
+  (await page.locator("#admin-regular-count").innerText()).trim() === "201"
+);
+await page.getByLabel("Cari agent Jogja").fill("Test Admin Agent");
+await page.waitForTimeout(200);
+check(
+  "Jakarta agent is not present in the Jogja master",
+  (await page.locator("#admin-list li").count()) === 0 &&
+    (await page.getByText("Tidak ada agent yang cocok.").isVisible())
+);
+await page.locator("#admin-site-tab-jakarta").click();
+await page.waitForTimeout(250);
 
 await page.getByRole("button", { name: "Selesai" }).click();
 await page.waitForTimeout(350);
 check("admin dialog closes", (await page.getByRole("dialog").count()) === 0);
 
-const adminMasterBlock = await page
-  .locator("header")
-  .getByText("Master Agent")
-  .locator("..")
-  .innerText();
+const adminMasterBlock = await headerStatus("Master Agent");
 check(
-  "header Master Agent follows the edited list",
-  /235/.test(adminMasterBlock),
+  "header Master Agent follows the edited Jakarta list",
+  /98/.test(adminMasterBlock),
   adminMasterBlock.replace(/\s+/g, " ")
 );
 
 // Perubahan harus tersimpan di browser (localStorage), bukan hanya di memori.
 await page.reload({ waitUntil: "networkidle" });
 await page.waitForTimeout(500);
-const masterAfterReload = await page
-  .locator("header")
-  .getByText("Master Agent")
-  .locator("..")
-  .innerText();
+const masterAfterReload = await headerStatus("Master Agent");
 check(
   "agent change survives a reload",
-  /235/.test(masterAfterReload),
+  /98/.test(masterAfterReload),
   masterAfterReload.replace(/\s+/g, " ")
 );
 
@@ -546,8 +657,8 @@ await page.waitForTimeout(300);
 await page.locator("#admin-reset").click();
 await page.waitForTimeout(250);
 check(
-  "reset restores the base list",
-  (await page.locator("#admin-regular-count").innerText()).trim() === "234"
+  "reset restores the Jakarta base list only",
+  (await page.locator("#admin-regular-count").innerText()).trim() === "97"
 );
 await page.getByRole("button", { name: "Selesai" }).click();
 await page.waitForTimeout(300);

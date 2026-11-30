@@ -17,14 +17,14 @@ import {
 
 const STEPS = [
   {
-    icon: UploadCloud,
-    title: "Unggah file log",
-    text: "Pilih file Log Biasa dan file CO WCT (.xlsx / .xls). Pastikan sheet-nya sesuai format yang sudah ditetapkan.",
+    icon: CalendarDays,
+    title: "Pilih tab site",
+    text: "Pilih Jakarta atau Jogja di header. Setiap site punya master agent, file GAP/SCH/WCT, hasil distribusi, dan riwayat sendiri.",
   },
   {
-    icon: CalendarDays,
-    title: "Unggah file schedule",
-    text: "Schedule Jakarta dibaca dari sheet Absenteeism, Schedule Jogja dari sheet Absenteism. Hanya nama yang ada di master Agent Utama yang dipetakan.",
+    icon: UploadCloud,
+    title: "Unggah GAP, SCH, dan WCT",
+    text: "Pilih file GAP (Log Biasa), satu file SCH (Schedule site aktif), dan file WCT (.xlsx / .xls). Cukup satu input SCH - sheet dan master mengikuti tab site.",
   },
   {
     icon: CalendarRange,
@@ -49,10 +49,12 @@ const STEPS = [
 ];
 
 const RULES = [
-  "Checker hanya dibagikan ke agent dengan schedule mulai jam 05 sampai 14.",
+  "Checker hanya dibagikan ke Agent Utama pada site yang sama dengan schedule mulai jam 05 sampai 14.",
   "Creator dengan schedule 05-14 tetap menjadi checker untuk case-nya sendiri.",
-  "Schedule 15 ke atas, X, OFF, dan agent Support masuk ke pool redistribusi.",
-  "Creator yang tidak ada di master Agent Utama maupun Support tidak diproses.",
+  "Schedule 15 ke atas, X, OFF, dan agent Support masuk ke pool redistribusi site tersebut.",
+  "Case milik agent Support tetap didistribusikan ke Agent Utama site yang sama.",
+  "Creator yang tidak ada di master Agent Utama maupun Support site itu tidak diproses.",
+  "Agent Jakarta tidak pernah menerima distribusi Jogja, dan sebaliknya.",
   "Nama Creator di tabel selalu nilai asli dari file WCT, tidak pernah diganti.",
 ];
 

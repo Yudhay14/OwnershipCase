@@ -46,7 +46,7 @@ write(
   [
     ["No", "Agent Name", "x", "y", "Schedule WFM"],
     [1, "Yulia Prihatini", "", "", "5"],
-    [2, "Arpin", "", "", "6a"],
+    [2, "Arpin", "", "", "6a"], // Support Jakarta -> diabaikan schedule
     [3, "Selfin Rahmansyah", "", "", "15"],
   ],
   "ScheduleJakarta.xlsx",
@@ -56,10 +56,33 @@ write(
 write(
   [
     ["No", "Agent Name", "x", "y", "z", "Schedule WFM"],
-    [1, "Gilang Ramadhan", "", "", "", "7"],
+    [1, "Sidiq Arief Rivai", "", "", "", "7"],
+    [2, "Tiyara Alifianti", "", "", "", "16"],
   ],
   "ScheduleJogja.xlsx",
   "Absenteism"
+);
+
+/* ------------------------------------------------------- fixture site Jogja */
+
+write(
+  [
+    ["AGENT", "CREATE DATE", "CASE ID", "LOG IN ID", "MSISDN", "ID 1"],
+    ["Sidiq Arief Rivai", FILE_DATE, "JOG-1", "VADS.SIDIQA", "628310001", "JD-1"],
+    // Agent Jakarta: harus dibuang saat tab site Jogja aktif.
+    ["Yulia Prihatini", FILE_DATE, "JOG-2", "VADS.YULI1524", "628310002", "JD-2"],
+  ],
+  "LogBiasaJogja.xlsx"
+);
+
+write(
+  [
+    ["Creator", "Case Creation Time", "Case Code", "LOG IN ID", "Service Number", "ID1"],
+    ["Imeilia yulinda salma", FILE_DATE, "JW-1", "VADS.IMEILIA", "628320001", "JWD-1"],
+    ["Yulia Prihatini", FILE_DATE, "JW-2", "VADS.YULI1524", "628320002", "JWD-2"],
+  ],
+  "CO_WCTJogja.xlsx",
+  "Log."
 );
 
 /* --------------------------------------------------------------- GAP CO */

@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { readLogBiasa, readLogWCT } from "../utils/readWorkbooks.js";
-import { parseScheduleWorkbook, getEligibleCount } from "../utils/schedule.js";
-import { computeMergedData, distributeCheckers } from "../utils/processing.js";
+import { parseScheduleWorkbook, isEligibleSchedule } from "../utils/schedule.js";
+import { computeMergedData, distributeCheckersForSite } from "../utils/processing.js";
 import { exportExcelCombined } from "../utils/exportExcel.js";
 import { getOverrides } from "../utils/agentStore.js";
+import { recordRun } from "../utils/historyStore.js";
+import { DEFAULT_SITE, SITE_LABELS, SITE_ORDER } from "../utils/sites.js";
 import {
   WORKER_SUPPORTED,
   clearLogInWorker,
@@ -22,64 +24,73 @@ const PROCESS_STAGES = [
   "Preparing results...",
 ];
 
+function emptySiteState() {
+  return {
+    files: {
+      gap: { ...EMPTY_FILE },
+      sch: { ...EMPTY_FILE },
+      wct: { ...EMPTY_FILE },
+    },
+    schedule: {},
+    rows: [],
+    hasProcessed: false,
+    counts: { gap: 0, wct: 0, redis: 0 },
+  };
+}
+
+function emptyAllSites() {
+  return Object.fromEntries(SITE_ORDER.map((site) => [site, emptySiteState()]));
+}
+
 /**
- * @param {{ pushToast: (type: string, message: string) => void }} deps
- *   pushToast berasal dari useToasts() supaya semua menu berbagi satu tumpukan
- *   notifikasi.
+ * Orkestrasi menu Penarikan CO (Ownership Digital) dengan dua site terpisah.
+ *
+ * Setiap site punya state sendiri: file GAP/SCH/WCT, schedule, hasil distribusi,
+ * dan statistik. Tab site hanya menampilkan state site tersebut, jadi hasil
+ * Jakarta dan Jogja tidak pernah tercampur.
+ *
+ * Tidak ada aturan bisnis di sini - semuanya didelegasikan ke src/utils/*.
  */
 export function useCheckerApp({ pushToast }) {
-  const { masterCount } = useAgentStore();
-
-  const [files, setFiles] = useState({
-    biasa: { ...EMPTY_FILE },
-    wct: { ...EMPTY_FILE },
-    jakarta: { ...EMPTY_FILE },
-    jogja: { ...EMPTY_FILE },
-  });
-
+  const [site, setSite] = useState(DEFAULT_SITE);
+  const [sites, setSites] = useState(emptyAllSites);
   const [date1, setDate1] = useState("");
   const [date2, setDate2] = useState("");
-
-  const [scheduleJakarta, setScheduleJakarta] = useState({});
-  const [scheduleJogja, setScheduleJogja] = useState({});
-
-  const [finalMergedData, setFinalMergedData] = useState([]);
-  const [hasProcessed, setHasProcessed] = useState(false);
-  const [counts, setCounts] = useState({ biasa: 0, wct: 0, redis: 0 });
-
   const [isProcessing, setIsProcessing] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [processStage, setProcessStage] = useState(PROCESS_STAGES[0]);
 
-  const rawBiasaRef = useRef([]);
-  const rawWCTRef = useRef([]);
+  // Baris mentah per site tidak pernah dirender, jadi disimpan di ref.
+  const rawRef = useRef(
+    Object.fromEntries(SITE_ORDER.map((key) => [key, { gap: [], wct: [] }]))
+  );
 
-  const setFileState = useCallback((key, patch) => {
-    setFiles((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
+  const { masterCount } = useAgentStore(site);
+
+  const updateSite = useCallback((targetSite, updater) => {
+    setSites((current) => ({
+      ...current,
+      [targetSite]: typeof updater === "function" ? updater(current[targetSite]) : updater,
+    }));
   }, []);
 
-  const parseLog = useCallback(async (kind, file) => {
-    const message = `Gagal membaca File ${kind === "wct" ? "WCT" : "Log Biasa"}.`;
-    try {
-      if (WORKER_SUPPORTED) {
-        const res = await parseLogInWorker(kind, await file.arrayBuffer());
-        if (!res.ok) return { ok: false, message: res.message || message };
-        return { ok: true, rowCount: res.rows };
-      }
+  const setFileState = useCallback(
+    (targetSite, key, patch) => {
+      updateSite(targetSite, (current) => ({
+        ...current,
+        files: { ...current.files, [key]: { ...current.files[key], ...patch } },
+      }));
+    },
+    [updateSite]
+  );
 
-      const res = kind === "wct" ? await readLogWCT(file) : await readLogBiasa(file);
-      if (!res.ok) return res;
-      return { ok: true, rowCount: res.rows.length, rows: res.rows };
-    } catch (err) {
-      console.error(err);
-      return { ok: false, message };
-    }
-  }, []);
+  /* ---------------------------------------------------------------- uploads */
 
-  const loadLog = useCallback(
-    async (key, file) => {
+  const handleFile = useCallback(
+    async (kind, file, targetSite = site) => {
       if (!file) return;
-      setFileState(key, {
+
+      setFileState(targetSite, kind, {
         name: file.name,
         size: file.size,
         lastModified: file.lastModified,
@@ -89,102 +100,107 @@ export function useCheckerApp({ pushToast }) {
       setIsParsing(true);
 
       try {
-        const res = await parseLog(key, file);
-        if (!res.ok) {
-          setFileState(key, { status: "error" });
-          pushToast("danger", res.message);
+        if (kind === "sch") {
+          const buffer = await file.arrayBuffer();
+          const res = WORKER_SUPPORTED
+            ? await parseScheduleInWorker(targetSite, buffer)
+            : await parseScheduleWorkbook(file, targetSite);
+
+          if (!res.ok) {
+            setFileState(targetSite, kind, { status: "error" });
+            pushToast("danger", res.message);
+            return;
+          }
+
+          updateSite(targetSite, (current) => ({
+            ...current,
+            schedule: res.result,
+            files: {
+              ...current.files,
+              sch: {
+                ...current.files.sch,
+                status: "ready",
+                rows: Object.keys(res.result).length,
+              },
+            },
+          }));
+
+          pushToast(
+            "success",
+            `SCH ${SITE_LABELS[targetSite]} berhasil diproses: ${
+              Object.keys(res.result).length
+            } agent terpetakan.`
+          );
           return;
         }
 
-        if (res.rows) {
-          if (key === "biasa") rawBiasaRef.current = res.rows;
-          else rawWCTRef.current = res.rows;
-        }
-
-        setFileState(key, { status: "ready", rows: res.rowCount });
-      } finally {
-        setIsParsing(false);
-      }
-    },
-    [parseLog, pushToast, setFileState]
-  );
-
-  const handleLogBiasa = useCallback((file) => loadLog("biasa", file), [loadLog]);
-  const handleLogWCT = useCallback((file) => loadLog("wct", file), [loadLog]);
-
-  const handleSchedule = useCallback(
-    async (location, file) => {
-      if (!file) return;
-      const key = location === "JAKARTA" ? "jakarta" : "jogja";
-      const label = location === "JAKARTA" ? "Jakarta" : "Jogja";
-
-      setFileState(key, {
-        name: file.name,
-        size: file.size,
-        lastModified: file.lastModified,
-        status: "processing",
-        rows: 0,
-      });
-      setIsParsing(true);
-
-      try {
-        let res;
+        const workerKind = kind === "gap" ? "biasa" : "wct";
 
         if (WORKER_SUPPORTED) {
-          // Schedule parsing is also moved off the main thread because large
-          // schedule workbooks can otherwise freeze the entire browser tab.
-          const buffer = await file.arrayBuffer();
-          res = await parseScheduleInWorker(location, buffer);
-        } else {
-          res = await parseScheduleWorkbook(file, location);
-        }
+          const res = await parseLogInWorker(
+            targetSite,
+            workerKind,
+            await file.arrayBuffer()
+          );
 
-        if (!res.ok) {
-          setFileState(key, { status: "error" });
-          pushToast("danger", res.message);
+          if (!res.ok) {
+            setFileState(targetSite, kind, { status: "error" });
+            pushToast("danger", res.message);
+            return;
+          }
+
+          setFileState(targetSite, kind, { status: "ready", rows: res.rows });
           return;
         }
 
-        if (location === "JAKARTA") setScheduleJakarta(res.result);
-        else setScheduleJogja(res.result);
+        const parsed = kind === "gap" ? await readLogBiasa(file) : await readLogWCT(file);
 
-        setFileState(key, { status: "ready", rows: Object.keys(res.result).length });
-        pushToast(
-          "success",
-          `Schedule ${label} berhasil diproses: ${Object.keys(res.result).length} agent terpetakan.`
-        );
+        if (!parsed.ok) {
+          setFileState(targetSite, kind, { status: "error" });
+          pushToast("danger", parsed.message);
+          return;
+        }
+
+        rawRef.current[targetSite][kind] = parsed.rows;
+        setFileState(targetSite, kind, { status: "ready", rows: parsed.rows.length });
       } catch (err) {
         console.error(err);
-        setFileState(key, { status: "error" });
-        pushToast("danger", `Gagal membaca Schedule ${label}.`);
+        setFileState(targetSite, kind, { status: "error" });
+        pushToast("danger", "Gagal membaca file. Pastikan formatnya .xlsx, .xls, atau sesuai.");
       } finally {
         setIsParsing(false);
       }
     },
-    [pushToast, setFileState]
+    [pushToast, setFileState, site, updateSite]
   );
 
-  const removeFile = useCallback((key) => {
-    setFiles((current) => ({ ...current, [key]: { ...EMPTY_FILE } }));
-    if (key === "biasa") rawBiasaRef.current = [];
-    if (key === "wct") rawWCTRef.current = [];
-    if (key === "jakarta") setScheduleJakarta({});
-    if (key === "jogja") setScheduleJogja({});
+  const removeFile = useCallback(
+    (kind, targetSite = site) => {
+      updateSite(targetSite, (current) => ({
+        ...current,
+        files: { ...current.files, [kind]: { ...EMPTY_FILE } },
+        schedule: kind === "sch" ? {} : current.schedule,
+      }));
 
-    if (WORKER_SUPPORTED && (key === "biasa" || key === "wct")) {
-      clearLogInWorker(key).catch((err) => console.error(err));
-    }
-  }, []);
+      if (kind !== "sch") rawRef.current[targetSite][kind] = [];
+
+      if (WORKER_SUPPORTED && kind !== "sch") {
+        const workerKind = kind === "gap" ? "biasa" : "wct";
+        clearLogInWorker(targetSite, workerKind).catch((err) => console.error(err));
+      }
+    },
+    [site, updateSite]
+  );
+
+  /* --------------------------------------------------------------- workflow */
 
   const runProcessing = useCallback(async () => {
-    if (
-      Object.keys(scheduleJakarta).length === 0 &&
-      Object.keys(scheduleJogja).length === 0
-    ) {
-      pushToast("warning", "Upload minimal satu file Schedule Jakarta/Jogja terlebih dahulu.");
+    const current = sites[site];
+
+    if (!current.files.sch.name) {
+      pushToast("warning", `Upload file SCH ${SITE_LABELS[site]} terlebih dahulu.`);
       return;
     }
-
     if (!date1) {
       pushToast("warning", "Pilih Tanggal Utama Filter.");
       return;
@@ -204,29 +220,39 @@ export function useCheckerApp({ pushToast }) {
 
       const result = WORKER_SUPPORTED
         ? await mergeInWorker({
-            scheduleJakarta,
-            scheduleJogja,
+            site,
+            schedule: current.schedule,
             date1,
             date2,
             overrides: getOverrides(),
           })
-        : computeMergedData({
-            rawDataBiasa: rawBiasaRef.current,
-            rawDataWCT: rawWCTRef.current,
-            scheduleJakarta,
-            scheduleJogja,
-            date1,
-            date2,
-          });
+        : {
+            ok: true,
+            ...computeMergedData({
+              rawDataBiasa: rawRef.current[site].gap,
+              rawDataWCT: rawRef.current[site].wct,
+              schedule: current.schedule,
+              site,
+              date1,
+              date2,
+            }),
+          };
 
       if (!result.ok) {
         pushToast("danger", result.message || "Gagal memproses data.");
         return;
       }
 
-      setFinalMergedData(result.finalMergedData);
-      setHasProcessed(true);
-      setCounts({ biasa: result.cBiasaGlobal, wct: result.cWCTGlobal, redis: 0 });
+      updateSite(site, (state) => ({
+        ...state,
+        rows: result.finalMergedData,
+        hasProcessed: true,
+        counts: {
+          gap: result.cBiasaGlobal,
+          wct: result.cWCTGlobal,
+          redis: 0,
+        },
+      }));
     } catch (err) {
       console.error(err);
       pushToast("danger", "Gagal memproses data.");
@@ -234,61 +260,93 @@ export function useCheckerApp({ pushToast }) {
       clearInterval(timer);
       setIsProcessing(false);
     }
-  }, [date1, date2, pushToast, scheduleJakarta, scheduleJogja]);
+  }, [date1, date2, pushToast, site, sites, updateSite]);
 
   const runDistribution = useCallback(() => {
-    if (finalMergedData.length === 0) return;
+    const current = sites[site];
+    if (current.rows.length === 0) return;
 
-    const draft = finalMergedData.map((item) => ({ ...item }));
-    const res = distributeCheckers(draft, scheduleJakarta, scheduleJogja);
+    const draft = current.rows.map((item) => ({ ...item }));
+    const res = distributeCheckersForSite(draft, current.schedule, site);
 
     if (!res.ok) {
       pushToast("danger", res.message);
       return;
     }
 
-    setFinalMergedData(res.finalMergedData);
-    setCounts((current) => ({ ...current, redis: res.redisCount }));
+    const counts = { ...current.counts, redis: res.redisCount };
+
+    updateSite(site, (state) => ({
+      ...state,
+      rows: res.finalMergedData,
+      counts,
+    }));
+
+    recordRun({
+      site,
+      counts,
+      files: {
+        gap: current.files.gap.name,
+        sch: current.files.sch.name,
+        wct: current.files.wct.name,
+      },
+      rows: res.finalMergedData,
+      eligible: res.eligibleAgentsCount,
+    });
+
     pushToast(
       "success",
-      `Checker berhasil dibagi. ${res.redisCount} case masuk redistribusi ke ${res.eligibleAgentsCount} agent duty 05-14.`
+      `${SITE_LABELS[site]}: checker berhasil dibagi. ${res.redisCount} case masuk redistribusi ke ${res.eligibleAgentsCount} agent duty 05-14.`
     );
-  }, [finalMergedData, pushToast, scheduleJakarta, scheduleJogja]);
+  }, [pushToast, site, sites, updateSite]);
 
   const runExport = useCallback(() => {
-    if (finalMergedData.length === 0) return;
-    exportExcelCombined(finalMergedData);
-  }, [finalMergedData]);
+    const current = sites[site];
+    if (current.rows.length === 0) return;
+    exportExcelCombined(current.rows);
+  }, [site, sites]);
+
+  /* ----------------------------------------------------------------- derived */
+
+  const current = sites[site];
 
   const eligibleCount = useMemo(
-    () => getEligibleCount(scheduleJakarta, scheduleJogja),
-    [scheduleJakarta, scheduleJogja]
-  );
-
-  const hasSchedule = useMemo(
-    () => Object.keys(scheduleJakarta).length > 0 || Object.keys(scheduleJogja).length > 0,
-    [scheduleJakarta, scheduleJogja]
+    () =>
+      Object.values(current.schedule).filter((info) => isEligibleSchedule(info.schedule)).length,
+    [current.schedule]
   );
 
   return {
-    files,
+    site,
+    setSite,
+    siteCounts: useMemo(
+      () =>
+        Object.fromEntries(
+          SITE_ORDER.map((key) => [
+            key,
+            sites[key].counts.gap + sites[key].counts.wct,
+          ])
+        ),
+      [sites]
+    ),
+
+    files: current.files,
     date1,
     date2,
-    finalMergedData,
-    hasProcessed,
-    counts,
+    schedule: current.schedule,
+    finalMergedData: current.rows,
+    hasProcessed: current.hasProcessed,
+    counts: current.counts,
     eligibleCount,
     masterAgentCount: masterCount,
-    hasSchedule,
+    hasSchedule: Object.keys(current.schedule).length > 0,
     isProcessing,
     isParsing,
     processStage,
 
     setDate1,
     setDate2,
-    handleLogBiasa,
-    handleLogWCT,
-    handleSchedule,
+    handleFile,
     removeFile,
     runProcessing,
     runDistribution,

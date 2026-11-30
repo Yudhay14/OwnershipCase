@@ -1,10 +1,10 @@
-import { cleanText } from "./text.js";
+import { cleanText, normalizeKey } from "./text.js";
 import { formatDateToString } from "./dates.js";
 import { getColumn } from "./columns.js";
 import { findMasterAgent, findRegularAgent, findSupportAgent } from "./agents.js";
 import { getScheduleForAgent, isEligibleSchedule } from "./schedule.js";
 import { getEffectiveAgentMaster } from "./agentStore.js";
-import { normalizeKey } from "./text.js";
+import { DEFAULT_SITE, SITES, normalizeSite } from "./sites.js";
 
 /**
  * Core processing - ported VERBATIM from ownership_digital_checker_v6.html.
@@ -17,6 +17,10 @@ import { normalizeKey } from "./text.js";
  *  5. Unknown creator is dropped (never silently reassigned).
  *  6. Redistribution pool is split evenly (round-robin) over agents duty 05-14.
  *  7. Creator is never rewritten.
+ *
+ * Penyesuaian site: proses sekarang dijalankan dalam konteks SATU site. Master
+ * agent, schedule, dan penerima distribusi hanya berasal dari site tersebut,
+ * sehingga case Jakarta tidak pernah jatuh ke agent Jogja dan sebaliknya.
  */
 
 export const CHECKER_TYPE = {
@@ -27,24 +31,47 @@ export const CHECKER_TYPE = {
   UNMAPPED: "unmapped",
 };
 
+function scheduleEntryFor(master, context) {
+  if (!master) return null;
+  if (context.site) {
+    return (context.schedule || {})[normalizeKey(master.name)] || null;
+  }
+  return getScheduleForAgent(master.name, context.scheduleJakarta, context.scheduleJogja);
+}
+
 /**
  * Legacy `prosesSemuaData()` computation.
  * Returns the merged rows plus the Biasa/WCT counters.
+ *
+ * Tambahkan `site` untuk mode per-site (dipakai aplikasi). Tanpa `site`, fungsi
+ * berjalan seperti versi lama dengan dua schedule (dipakai uji parity).
  */
 export function computeMergedData({
   rawDataBiasa,
   rawDataWCT,
+  schedule,
+  site,
   scheduleJakarta,
   scheduleJogja,
   date1,
   date2,
 }) {
+  const context = {
+    site: site ? normalizeSite(site) : "",
+    schedule: schedule || {},
+    scheduleJakarta: scheduleJakarta || {},
+    scheduleJogja: scheduleJogja || {},
+  };
+  const lookupSite = context.site || DEFAULT_SITE;
+
   const filterDates = [date1];
   if (date2) filterDates.push(date2);
 
   const finalMergedData = [];
   let cBiasaGlobal = 0;
   let cWCTGlobal = 0;
+
+  const siteField = context.site ? { site: context.site } : {};
 
   // LOG BIASA
   if (rawDataBiasa.length > 0) {
@@ -55,13 +82,14 @@ export function computeMergedData({
       );
       if (!agentRaw || !filterDates.includes(createDate)) return;
 
-      const master = findMasterAgent(agentRaw);
+      const master = findMasterAgent(agentRaw, lookupSite);
       if (!master) return;
 
-      const scheduleInfo = getScheduleForAgent(master.name, scheduleJakarta, scheduleJogja);
+      const scheduleInfo = scheduleEntryFor(master, context);
       cBiasaGlobal++;
 
       finalMergedData.push({
+        ...siteField,
         kategori: "BIASA",
         caseId: getColumn(row, ["CASE ID", "Case ID"], "-") || "-",
         createDate,
@@ -88,22 +116,21 @@ export function computeMergedData({
       if (!creatorRaw || !filterDates.includes(createDate)) return;
 
       // Creator WCT boleh berasal dari:
-      // 1) 234 master agent utama, atau
-      // 2) daftar Support tambahan.
+      // 1) master agent utama site ini, atau
+      // 2) daftar Support site ini.
       // Creator di luar kedua daftar langsung diabaikan.
-      const master = findRegularAgent(creatorRaw);
-      const support = findSupportAgent(creatorRaw);
+      const master = findRegularAgent(creatorRaw, lookupSite);
+      const support = findSupportAgent(creatorRaw, lookupSite);
       if (!master && !support) return;
 
-      const scheduleInfo = master
-        ? getScheduleForAgent(master.name, scheduleJakarta, scheduleJogja)
-        : null;
+      const scheduleInfo = master ? scheduleEntryFor(master, context) : null;
       const isSupport = !master && !!support;
       const canonicalName = master ? master.name : support.name;
 
       cWCTGlobal++;
 
       finalMergedData.push({
+        ...siteField,
         kategori: "WCT",
         caseId: getColumn(row, ["Case Code", "CASE ID", "Case ID"], "-") || "-",
         createDate,
@@ -127,25 +154,40 @@ export function computeMergedData({
   return { finalMergedData, cBiasaGlobal, cWCTGlobal };
 }
 
-/**
- * Legacy `bagiCheckerOtomatis()` computation.
- * Returns { ok:false, message } when no eligible agent exists, otherwise the
- * updated rows plus the redistribution count.
- */
-export function distributeCheckers(finalMergedData, scheduleJakarta, scheduleJogja) {
-  const allSchedule = {};
-  Object.values(scheduleJakarta).forEach(
-    (x) => (allSchedule[normalizeKey(x.agentName)] = x)
-  );
-  Object.values(scheduleJogja).forEach((x) => {
-    if (!allSchedule[normalizeKey(x.agentName)]) allSchedule[normalizeKey(x.agentName)] = x;
-  });
+function distributeInternal(finalMergedData, context) {
+  const site = context.site;
+
+  let lookup;
+  let jakarta;
+  let jogja;
+
+  if (site) {
+    lookup = context.schedule || {};
+    jakarta = {};
+    jogja = {};
+  } else {
+    lookup = {};
+    Object.values(context.scheduleJakarta || {}).forEach((x) => {
+      lookup[normalizeKey(x.agentName)] = x;
+    });
+    Object.values(context.scheduleJogja || {}).forEach((x) => {
+      if (!lookup[normalizeKey(x.agentName)]) lookup[normalizeKey(x.agentName)] = x;
+    });
+    jakarta = context.scheduleJakarta;
+    jogja = context.scheduleJogja;
+  }
 
   // Eligible receiver list: schedule starts from 05:00 up to before 15:00.
   // This includes 5a, 5b, 5:30, 6, ..., 14a, etc.
-  // Urutan penerima mengikuti daftar Agent Utama efektif (termasuk tambahan admin).
-  const eligibleAgents = getEffectiveAgentMaster()
-    .map((agent) => allSchedule[normalizeKey(agent.name)])
+  // Urutan penerima mengikuti daftar Agent Utama efektif site tersebut.
+  // Mode per-site memakai Agent Utama site itu saja. Mode legacy (dua schedule)
+  // memakai gabungan kedua site, sama seperti sebelum pemisahan site.
+  const masterAgents = site
+    ? getEffectiveAgentMaster(site)
+    : [...getEffectiveAgentMaster(SITES.JAKARTA), ...getEffectiveAgentMaster(SITES.JOGJA)];
+
+  const eligibleAgents = masterAgents
+    .map((agent) => lookup[normalizeKey(agent.name)])
     .filter(Boolean)
     .filter((info) => isEligibleSchedule(info.schedule));
 
@@ -174,7 +216,7 @@ export function distributeCheckers(finalMergedData, scheduleJakarta, scheduleJog
 
     // Support tetap dikerjakan. Karena Support tidak punya schedule 05-14,
     // case Support masuk ke pool redistribusi dan dibagi rata ke agent
-    // yang duty 05-14. Schedule asli tetap ditampilkan sebagai "Support".
+    // yang duty 05-14 pada site yang sama.
     if (item.checkerType === CHECKER_TYPE.SUPPORT) {
       item.checker = "-";
       item.checkerType = CHECKER_TYPE.REDISTRIBUTION;
@@ -182,10 +224,15 @@ export function distributeCheckers(finalMergedData, scheduleJakarta, scheduleJog
       return;
     }
 
-    const master = findRegularAgent(item.creatorCanonical || item.creator);
-    const scheduleInfo = master
-      ? getScheduleForAgent(master.name, scheduleJakarta, scheduleJogja)
-      : null;
+    const master = findRegularAgent(
+      item.creatorCanonical || item.creator,
+      site || DEFAULT_SITE
+    );
+    const scheduleInfo = site
+      ? master
+        ? lookup[normalizeKey(master.name)] || null
+        : null
+      : getScheduleForAgent(master ? master.name : item.creator, jakarta, jogja);
 
     if (master && scheduleInfo && isEligibleSchedule(scheduleInfo.schedule)) {
       item.creatorCanonical = master.name;
@@ -216,4 +263,28 @@ export function distributeCheckers(finalMergedData, scheduleJakarta, scheduleJog
     redisCount: redistributionPool.length,
     eligibleAgentsCount: eligibleAgents.length,
   };
+}
+
+/**
+ * Distribusi per-site: satu schedule (SCH site aktif) dan hanya agent site itu.
+ * Rumus pembagian (round-robin) sama persis dengan versi lama.
+ */
+export function distributeCheckersForSite(finalMergedData, schedule, site = DEFAULT_SITE) {
+  return distributeInternal(finalMergedData, {
+    site: normalizeSite(site),
+    schedule: schedule || {},
+  });
+}
+
+/**
+ * Legacy `bagiCheckerOtomatis()` computation (dua schedule).
+ * Returns { ok:false, message } when no eligible agent exists, otherwise the
+ * updated rows plus the redistribution count.
+ */
+export function distributeCheckers(finalMergedData, scheduleJakarta, scheduleJogja) {
+  return distributeInternal(finalMergedData, {
+    site: "",
+    scheduleJakarta: scheduleJakarta || {},
+    scheduleJogja: scheduleJogja || {},
+  });
 }

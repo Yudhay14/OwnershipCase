@@ -51,29 +51,30 @@ function call(message, transfer) {
 }
 
 /**
- * Parse satu file log (buffer) di worker; baris mentah tetap tinggal di worker.
+ * Parse satu file log (buffer) milik satu site di worker; baris mentah tetap
+ * tinggal di worker, dipisah per site.
  * Buffer ditransfer (bukan disalin) supaya file besar tidak menyalin 40-50 MB
  * lewat main thread.
  */
-export function parseLogInWorker(kind, buffer) {
-  return call({ type: "parse", kind, buffer }, [buffer]);
+export function parseLogInWorker(site, kind, buffer) {
+  return call({ type: "parse", site, kind, buffer }, [buffer]);
 }
 
 /**
- * Parse satu file Schedule di worker.
+ * Parse satu file Schedule di worker. `site` menentukan sheet & kolom schedule
+ * (Jakarta E / Jogja F) sekaligus daftar master yang dipakai untuk memetakan.
  * Buffer ditransfer agar parsing workbook tidak membekukan UI utama.
- * Hasil yang dikembalikan hanya object schedule yang sudah dipetakan.
  */
-export function parseScheduleInWorker(location, buffer) {
-  return call({ type: "parseSchedule", location, buffer }, [buffer]);
+export function parseScheduleInWorker(site, buffer) {
+  return call({ type: "parseSchedule", site, buffer }, [buffer]);
 }
 
-/** Jalankan penggabungan (computeMergedData) di worker atas baris yang tersimpan. */
-export function mergeInWorker({ scheduleJakarta, scheduleJogja, date1, date2, overrides }) {
-  return call({ type: "merge", scheduleJakarta, scheduleJogja, date1, date2, overrides });
+/** Jalankan penggabungan (computeMergedData) di worker untuk satu site. */
+export function mergeInWorker({ site, schedule, date1, date2, overrides }) {
+  return call({ type: "merge", site, schedule, date1, date2, overrides });
 }
 
-/** Buang baris yang tersimpan di worker saat file di-reset. */
-export function clearLogInWorker(kind) {
-  return call({ type: "clear", kind });
+/** Buang baris yang tersimpan di worker saat file di-reset (per site). */
+export function clearLogInWorker(site, kind) {
+  return call({ type: "clear", site, kind });
 }

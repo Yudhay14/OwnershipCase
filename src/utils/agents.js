@@ -1,5 +1,9 @@
 import { cleanText, normalizeKey } from "./text.js";
 import {
+  DEFAULT_SITE,
+  normalizeSite,
+} from "./sites.js";
+import {
   getEffectiveAgentMaster,
   getEffectiveSupportMaster,
   getVersion,
@@ -8,16 +12,16 @@ import {
 } from "./agentStore.js";
 
 /**
- * Agent master lookup - ported verbatim from ownership_digital_checker_v6.html.
+ * Agent master lookup per site - port dari ownership_digital_checker_v6.html.
  *
  * LOCKED RULES (tidak berubah):
  *  - Agent Utama = daftar utama; Support = daftar terpisah.
- *  - "Imeilia Salma" adalah alias yang tetap mengarah ke Agent Utama VADS.IMEILIA.
+ *  - "Imeilia Salma" adalah alias yang tetap mengarah ke Agent Utama VADS.IMEILIA
+ *    (site Jakarta, tempat agent tersebut terdaftar).
  *  - Nama dicocokkan lewat nama ternormalisasi ATAU LDAP ternormalisasi.
  *
- * Satu-satunya perubahan: sumber daftarnya kini daftar EFEKTIF dari agentStore,
- * sehingga admin bisa menambah/menghapus agent dari UI. Ketika tidak ada
- * perubahan admin, daftar efektif identik dengan daftar dasar di src/data/agents.js.
+ * Perubahan: lookup dibatasi pada master agent site yang diminta. Jakarta tidak
+ * pernah memakai daftar Jogja dan sebaliknya, sehingga distribusi tidak tercampur.
  */
 
 function buildIndex(list) {
@@ -34,15 +38,16 @@ function buildIndex(list) {
   return { byName, byLdap };
 }
 
-let cache = null;
-let cacheVersion = -1;
+const cache = new Map();
 
-function index() {
+function index(site = DEFAULT_SITE) {
+  const normalized = normalizeSite(site);
   const currentVersion = getVersion();
-  if (cache && cacheVersion === currentVersion) return cache;
+  const cached = cache.get(normalized);
+  if (cached && cached.version === currentVersion) return cached;
 
-  const master = buildIndex(getEffectiveAgentMaster());
-  const support = buildIndex(getEffectiveSupportMaster());
+  const master = buildIndex(getEffectiveAgentMaster(normalized));
+  const support = buildIndex(getEffectiveSupportMaster(normalized));
 
   // Alias creator untuk agent utama: Imeilia dapat muncul di WCT sebagai nama
   // lengkap maupun nama singkat. Keduanya tetap Agent Utama (bukan Support).
@@ -51,27 +56,30 @@ function index() {
     master.byName[normalizeKey("Imeilia Salma")] = imeiliaMaster;
   }
 
-  cache = { master, support };
-  cacheVersion = currentVersion;
-  return cache;
+  const next = { version: currentVersion, master, support };
+  cache.set(normalized, next);
+  return next;
 }
 
-export function findRegularAgent(value) {
+export function findRegularAgent(value, site = DEFAULT_SITE) {
   const key = normalizeKey(value);
   if (!key) return null;
-  const { byName, byLdap } = index().master;
+  const { byName, byLdap } = index(site).master;
   return byName[key] || byLdap[key] || null;
 }
 
-export function findSupportAgent(value) {
+export function findSupportAgent(value, site = DEFAULT_SITE) {
   const key = normalizeKey(value);
   if (!key) return null;
-  const { byName, byLdap } = index().support;
+  const { byName, byLdap } = index(site).support;
   return byName[key] || byLdap[key] || null;
 }
 
-export function findMasterAgent(value) {
-  return findRegularAgent(value);
+export function findMasterAgent(value, site = DEFAULT_SITE) {
+  return findRegularAgent(value, site);
 }
 
-export { getMasterAgentCount, getSupportAgentCount };
+export {
+  getMasterAgentCount,
+  getSupportAgentCount,
+};

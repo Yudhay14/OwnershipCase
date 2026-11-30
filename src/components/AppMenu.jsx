@@ -2,8 +2,8 @@ import { ScanSearch, ShieldCheck, Table2 } from "lucide-react";
 
 /**
  * Menu utama aplikasi. Rail tipis navy di kiri (desktop) / bar horizontal (mobile)
- * untuk berpindah antara menu Ownership Digital dan GAP CO, plus tombol admin di
- * pojok bawah.
+ * untuk berpindah antara menu Penarikan CO (Ownership Digital) dan GAP CO, plus
+ * tombol admin di pojok bawah untuk mengelola master agent per site.
  *
  * Murni navigasi UI - tidak menyentuh logic menu mana pun.
  */
@@ -65,7 +65,7 @@ export default function AppMenu({ active, onChange, onOpenAdmin }) {
         id="admin-open"
         type="button"
         onClick={onOpenAdmin}
-        title="Admin - kelola daftar agent"
+        title="Admin - kelola master agent Jakarta & Jogja"
         className={`${BASE_ITEM} border border-brand-600 text-brand-100 hover:border-brand-100 hover:bg-brand-700 hover:text-white lg:mt-auto lg:self-center lg:rounded-full lg:px-2.5 lg:py-2.5`}
       >
         <ShieldCheck size={17} />
