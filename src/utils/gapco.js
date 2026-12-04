@@ -34,6 +34,9 @@ export const GAP_CO_LABELS = {
 const GAP_CO_TITLE_INVALID = "Title WCT tidak mengandung Outbound/Attempt";
 const GAP_CO_DIRECTION_INVALID = "Direction tidak memuat Outbound/Attempt";
 
+/** Header kolom Workflow di file WCT (kolom W). */
+const WORKFLOW_HEADERS = ["WorkFlow", "Workflow", "Work Flow"];
+
 export const GAP_RESULT_LABELS = {
   done: "Done CO",
   belum: "Belum CO",
@@ -125,6 +128,16 @@ export function titleGapCo(title) {
   if (/outbound/i.test(text)) return GAP_CO_LABELS.outbound;
   if (/attempt/i.test(text)) return GAP_CO_LABELS.attempt;
   return GAP_CO_LABELS.inbound;
+}
+
+/**
+ * Baris WCT ber-Case Type "Interaction Ticket" masih dicek kolom Workflow (W).
+ * Workflow yang memuat "OCR" (mis. `XLSatu_Case_OCR`) dikeluarkan dari hasil,
+ * sedangkan "NOCR" (mis. `XLSatu_Case_NONOCR_OWS`) tetap dihitung karena NONOCR
+ * mengandung NOCR.
+ */
+export function workflowHasOcr(value) {
+  return /ocr/i.test(String(value ?? "").replace(/nocr/gi, " "));
 }
 
 const EMPTY_HEADER_KEY = /^__EMPTY(_\d+)?$/i;
@@ -222,6 +235,7 @@ export function evaluateRow(row, scIndex, wctIndex) {
     // Validasi lama (Case Type + REASON ID bila ada) dijalankan dulu, lalu Title
     // WCT dicek ulang: hanya "Attempt"/"Outbound" yang membuat CO sah.
     let candidate = null;
+    let ocrMatch = null;
     let titleMatch = null;
     let reasonMatch = false;
     let gapCo = "";
@@ -233,6 +247,12 @@ export function evaluateRow(row, scIndex, wctIndex) {
       if (!reasonOk) continue;
       gapCo ||= titleGapCo(match.Title);
       if (caseType !== "Interaction Ticket") continue;
+      // Interaction Ticket dengan Workflow OCR dikeluarkan dari hasil; Workflow
+      // bertanda NOCR (NONOCR) tetap dihitung.
+      if (workflowHasOcr(getValue(match, WORKFLOW_HEADERS))) {
+        ocrMatch ??= match;
+        continue;
+      }
       candidate ??= match;
       if (titleGapCo(match.Title) !== GAP_CO_LABELS.inbound) {
         titleMatch = match;
@@ -245,6 +265,9 @@ export function evaluateRow(row, scIndex, wctIndex) {
     if (candidate) {
       return gapResult("Belum CO", GAP_CO_TITLE_INVALID, GAP_CO_LABELS.inbound, wctTitle);
     }
+    // Interaction Ticket dengan Workflow OCR memang bukan CO, jadi barisnya
+    // tidak dimasukkan ke hasil sama sekali (null -> dibuang processGapRows).
+    if (ocrMatch) return null;
     if (reason) {
       return gapResult(
         "CO Tidak Sesuai",
@@ -267,13 +290,18 @@ export function evaluateRow(row, scIndex, wctIndex) {
 /**
  * Menilai seluruh baris GAP. Setiap baris = data GAP apa adanya (tanpa kolom
  * "__EMPTY") + Title WCT di sebelah CASE_ID + Result + Keterangan + GAP CO.
+ * Baris WCT ber-Case Type Interaction Ticket dengan Workflow OCR dibuang.
  */
 export function processGapRows({ gapRows, scRows, wctRows }) {
   const scIndex = buildSCIndex(scRows || []);
   const wctIndex = buildWCTIndex(wctRows || []);
-  return stripEmptyColumns(gapRows).map((row) =>
-    orderGapColumns({ ...row, ...evaluateRow(row, scIndex, wctIndex) })
-  );
+  return stripEmptyColumns(gapRows)
+    .map((row) => {
+      const evaluation = evaluateRow(row, scIndex, wctIndex);
+      // null = baris WCT ber-Workflow OCR: bukan CO, tidak ikut hasil.
+      return evaluation ? orderGapColumns({ ...row, ...evaluation }) : null;
+    })
+    .filter(Boolean);
 }
 
 /** Ringkasan untuk kartu metrik. */

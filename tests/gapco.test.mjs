@@ -24,6 +24,7 @@ import {
   GAP_CO_KEY,
   WCT_TITLE_KEY,
   titleGapCo,
+  workflowHasOcr,
   stripEmptyColumns,
 } from "../src/utils/gapco.js";
 
@@ -345,6 +346,97 @@ test("Title WCT menentukan isi kolom GAP CO dan status CO", () => {
   );
 
   assert.equal(titleGapCo("6281234567890123 - Outbound"), "Outbound");
+});
+
+test("WCT Interaction Ticket dengan Workflow OCR tidak masuk hasil", () => {
+  const rows = [
+    {
+      Title: "6281234567800001 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      WorkFlow: "XLSatu_Case_OCR",
+    },
+    {
+      Title: "6281234567800002 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      WorkFlow: "XLSatu_Case_NONOCR_OWS",
+    },
+    {
+      Title: "6281234567800003 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      WorkFlow: "XLSatu_Case_NONOCR_NONOWS_NONFOLLOW",
+    },
+    {
+      Title: "6281234567800004 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      WorkFlow: "",
+    },
+    {
+      Title: "6281234567800005 - Outbound - WCT",
+      "Case Type": "Case Ticket",
+      WorkFlow: "XLSatu_Case_OCR",
+    },
+    {
+      Title: "6281234567800006 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      Workflow: "xlsatu_case_ocr",
+    },
+  ];
+  const wctIndex = buildWCTIndex(rows);
+  const evaluate = (id) => evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: id }, {}, wctIndex);
+
+  // Workflow OCR -> baris dibuang dari hasil, bukan Belum CO.
+  assert.equal(evaluate("6281234567800001"), null);
+
+  // NOCR (NONOCR) tetap dihitung sebagai Done CO.
+  for (const id of ["6281234567800002", "6281234567800003"]) {
+    assert.deepEqual(evaluate(id), {
+      Result: "Done CO",
+      Keterangan: "OK",
+      "GAP CO": "Outbound",
+      "Title WCT": `${id} - Outbound - WCT`,
+    });
+  }
+
+  // Tanpa Workflow, aturan lama tetap berlaku.
+  assert.equal(evaluate("6281234567800004").Result, "Done CO");
+
+  // Case Type bukan Interaction Ticket tidak terpengaruh aturan Workflow.
+  assert.deepEqual(evaluate("6281234567800005"), {
+    Result: "CO Tidak Sesuai",
+    Keterangan: "Case Type bukan Interaction Ticket",
+    "GAP CO": "Outbound",
+    "Title WCT": "6281234567800005 - Outbound - WCT",
+  });
+
+  // Nama kolom Workflow dan huruf besar/kecil tidak berpengaruh.
+  assert.equal(evaluate("6281234567800006"), null);
+
+  // processGapRows membuang baris OCR dari hasil dan dari export.
+  const gapRowsWithOcr = [
+    { "KATEGORI DATA": "BIASA", CASE_ID: "C100" },
+    { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800001" },
+    { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800002" },
+  ];
+  const finalData = processGapRows({ gapRows: gapRowsWithOcr, scRows, wctRows: rows });
+  assert.deepEqual(
+    finalData.map((item) => item.CASE_ID),
+    ["C100", "6281234567800002"]
+  );
+  assert.equal(
+    finalData.some((item) => String(item.Keterangan).includes("OCR")),
+    false,
+    "baris OCR masih ada di hasil"
+  );
+  assert.deepEqual(summarizeGapResult(finalData), { total: 2, done: 2, belum: 0, tidak: 0 });
+
+  const book = XLSX.read(Buffer.from(buildGapExportFile(finalData)), { type: "buffer" });
+  const sheetRows = XLSX.utils.sheet_to_json(book.Sheets.Hasil, { header: 1, defval: "" });
+  assert.equal(sheetRows.length, 3, "export masih memuat baris OCR");
+
+  assert.equal(workflowHasOcr("XLSatu_Case_OCR"), true);
+  assert.equal(workflowHasOcr("XLSatu_Case_NONOCR_OWS"), false);
+  assert.equal(workflowHasOcr("XLSatu_Case_NONOCR_NONOWS_NONFOLLOW"), false);
+  assert.equal(workflowHasOcr(""), false);
 });
 
 test("kolom __EMPTY dari SheetJS dibuang dari tampilan dan export", () => {

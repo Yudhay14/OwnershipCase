@@ -28,7 +28,7 @@ npm run preview    # serve hasil build
 ## Verifikasi
 
 ```bash
-npm test                         # 47 test: parity (OD + GAPCO) + pipeline + export + agentStore + site + import + riwayat
+npm test                         # 49 test: parity (OD + GAPCO) + pipeline + export + agentStore + site + import + riwayat
 node scripts/make-fixtures.mjs   # generate Excel fixture (OD + GAP CO + site Jogja)
 npm run preview -- --port 4188   # jalankan di terminal lain (pakai port yang bebas)
 node scripts/e2e-smoke.mjs http://localhost:4188/   # 100 check e2e di Chrome asli (Jakarta + Jogja + admin + GAP CO)
@@ -244,6 +244,7 @@ Aturan validasi (port apa adanya dari `GAPCO_v2.html`):
 | WCT | Case ID 15 digit ke atas; dicocokkan dengan `Title` file WCT (`/\d{16}/`); `Case Type` harus **Interaction Ticket** agar Done CO |
 | GAP CO (BIASA) | Kolom GAP CO diisi dari `Direction` file SC: `Outbound`/`Attempt` → isi sama + Done CO; arah lain → `Inbound` + Belum CO |
 | GAP CO (WCT) | Setelah Case ID dan Case Type lolos, `Title` (kolom F) WCT dicek ulang: harus memuat **Outbound** atau **Attempt**. Selain itu (termasuk typo `Outboun`/`Attemp`) → `Belum CO` + `Inbound` |
+| Workflow (WCT) | Baris `Interaction Ticket` juga dicek kolom `WorkFlow` (W): workflow yang memuat **OCR** (mis. `XLSatu_Case_OCR`) dibuang dari hasil (bukan CO, tanpa baris `Belum CO`); workflow yang memuat **NOCR** (mis. `XLSatu_Case_NONOCR_OWS`) tetap masuk hasil sebagai CO |
 | REASON ID | Bila file masih punya kolom REASON ID, perbandingan reason lama tetap dijalankan |
 | Hasil | `Done CO` / `Belum CO` / `CO Tidak Sesuai` |
 | Title WCT | Ditulis tepat di sebelah `CASE_ID`, berisi Title baris WCT yang cocok |

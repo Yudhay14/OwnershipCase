@@ -33,6 +33,7 @@ const RULES = [
   "BIASA: Case ID dicocokkan dengan Title file SC; Direction wajib memuat Outbound/Attempt agar Done CO. Bila tidak ada, baris terbaca Belum CO dengan GAP CO Inbound.",
   "WCT: Case ID 16 digit dicocokkan dengan Title file WCT; Case Type harus Interaction Ticket agar Done CO.",
   "WCT: Title (kolom F) file WCT wajib memuat kata Outbound atau Attempt. Hasilnya ditulis di kolom GAP CO: Outbound / Attempt untuk Done CO, Inbound untuk Belum CO (termasuk typo).",
+  "WCT: Baris ber-Case Type Interaction Ticket juga dicek kolom Workflow (W). Workflow yang memuat OCR (mis. XLSatu_Case_OCR) dibuang dari hasil karena memang bukan CO; Workflow bertanda NOCR (mis. XLSatu_Case_NONOCR_OWS) tetap dihitung.",
   "Tanpa REASON ID, validasi memakai kecocokan Case ID dan Direction / Case Type.",
   "Jika Case ID tidak ditemukan, baris dianggap Belum CO.",
   "Jika Case ID ditemukan tetapi Direction / Case Type tidak sesuai, baris menjadi CO Tidak Sesuai.",
