@@ -28,7 +28,7 @@ npm run preview    # serve hasil build
 ## Verifikasi
 
 ```bash
-npm test                         # 49 test: parity (OD + GAPCO) + pipeline + export + agentStore + site + import + riwayat
+npm test                         # 50 test: parity (OD + GAPCO) + pipeline + export + agentStore + site + import + riwayat
 node scripts/make-fixtures.mjs   # generate Excel fixture (OD + GAP CO + site Jogja)
 npm run preview -- --port 4188   # jalankan di terminal lain (pakai port yang bebas)
 node scripts/e2e-smoke.mjs http://localhost:4188/   # 100 check e2e di Chrome asli (Jakarta + Jogja + admin + GAP CO)
@@ -54,7 +54,7 @@ sumber kebenaran uji parity.
 ┌──────┬──────────────────────┬────────────────────────────────────┐
 │ MENU │  CONTROL PANEL 304px │  Header + tab site (JKT / JOG)     │
 │ 96px │                      ├────────────────────────────────────┤
-│      │  1. File GAP         │  Metric bar (4 metrik, satu baris) │
+│      │  1. File CRM         │  Metric bar (4 metrik, satu baris) │
 │  OD  │  2. File SCH         ├────────────────────────────────────┤
 │ GAP  │  3. File WCT         │  Data Table                        │
 │  CO  │  4. Filter Tanggal   │  (sticky header, scroll internal)  │
@@ -78,9 +78,14 @@ sama: panel kiri + workspace kanan. Lebar rail 96px dipilih agar label muat tanp
 ## Pemakaian CO per site
 
 1. Pilih tab **Jakarta** atau **Jogja** di header workspace.
-2. Unggah **GAP** (Log Biasa), **SCH** (Schedule), dan **WCT** untuk site tersebut. Hanya ada
+2. Unggah **CRM**, **SCH** (Schedule), dan **WCT** untuk site tersebut. Hanya ada
    satu input SCH; sheet dan master agent mengikuti tab site yang aktif.
 3. Pilih tanggal, klik **1. Munculkan Data**, lalu **2. Bagi Checker** dan **3. Export Excel**.
+
+Baris WCT bertipe **Interaction Ticket** yang kolom **Workflow (W)**-nya memuat OCR (mis.
+`XLSatu_Case_OCR`) bukan CO, jadi tidak ikut ditarik ke hasil maupun didistribusikan. Workflow
+bertanda NOCR (mis. `XLSatu_Case_NONOCR_OWS`) tetap diproses. Aturan ini sama dengan menu GAP CO
+(logic bersama di `src/utils/workflow.js`).
 
 Setiap site menyimpan file, schedule, hasil, statistik, dan riwayatnya sendiri. Berpindah tab
 tidak menghapus atau mencampur hasil site lain.
@@ -222,7 +227,7 @@ Tombol **Riwayat** di control panel membuka riwayat per site:
 
 - daftar run (waktu, jumlah case, jumlah redistribusi) — Jakarta dan Jogja dipisah,
 - rekap case per agent (total, ownership, redistribusi),
-- file GAP/SCH/WCT yang dipakai pada run tersebut,
+- file CRM/SCH/WCT yang dipakai pada run tersebut,
 - hapus riwayat site.
 
 Run tercatat otomatis setiap kali **2. Bagi Checker** dijalankan. Yang disimpan hanya

@@ -397,3 +397,36 @@ test("export keeps the locked data shape and adds the requested formatting", () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("WCT Interaction Ticket dengan Workflow OCR tidak ikut penarikan CO", async () => {
+  resetOverrides();
+
+  const rows = [
+    ["Creator", "Case Creation Time", "Case Code", "Case Type", "WorkFlow"],
+    ["Ennita Batubara", FILE_DATE, "W-OCR-1", "Interaction Ticket", "XLSatu_Case_OCR"],
+    ["Ennita Batubara", FILE_DATE, "W-NOCR-1", "Interaction Ticket", "XLSatu_Case_NONOCR_OWS"],
+    ["Ennita Batubara", FILE_DATE, "W-CASE-1", "Case Ticket", "XLSatu_Case_OCR"],
+    ["Ennita Batubara", FILE_DATE, "W-OCR-2", "interaction ticket", "xlsatu_case_ocr"],
+    ["Ennita Batubara", FILE_DATE, "W-NO-TYPE", "", "XLSatu_Case_OCR"],
+  ];
+
+  const wct = await readLogWCT(makeFile(rows, "wct.xlsx", { sheetName: "Log." }));
+  assert.equal(wct.ok, true);
+
+  const result = computeMergedData({
+    rawDataBiasa: [],
+    rawDataWCT: wct.rows,
+    schedule: {},
+    site: "JAKARTA",
+    date1: DAY,
+    date2: "",
+  });
+
+  // Hanya Interaction Ticket + Workflow OCR yang dibuang; NOCR, Case Ticket,
+  // dan baris tanpa Case Type tetap ditarik.
+  assert.equal(result.cWCTGlobal, 3);
+  assert.deepEqual(
+    result.finalMergedData.map((row) => row.caseId).sort(),
+    ["W-CASE-1", "W-NO-TYPE", "W-NOCR-1"]
+  );
+});

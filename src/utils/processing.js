@@ -4,6 +4,7 @@ import { getColumn } from "./columns.js";
 import { findMasterAgent, findRegularAgent, findSupportAgent } from "./agents.js";
 import { getScheduleForAgent, isEligibleSchedule } from "./schedule.js";
 import { getEffectiveAgentMaster } from "./agentStore.js";
+import { isOcrInteractionTicket } from "./workflow.js";
 import { DEFAULT_SITE, SITES, normalizeSite } from "./sites.js";
 
 /**
@@ -21,6 +22,10 @@ import { DEFAULT_SITE, SITES, normalizeSite } from "./sites.js";
  * Penyesuaian site: proses sekarang dijalankan dalam konteks SATU site. Master
  * agent, schedule, dan penerima distribusi hanya berasal dari site tersebut,
  * sehingga case Jakarta tidak pernah jatuh ke agent Jogja dan sebaliknya.
+ *
+ * Penyesuaian CO: baris WCT ber-Case Type "Interaction Ticket" dengan Workflow
+ * OCR (kolom W) bukan CO, jadi tidak ikut ditarik maupun didistribusikan. Aturan
+ * sama dengan menu GAP CO (lihat src/utils/workflow.js).
  */
 
 export const CHECKER_TYPE = {
@@ -114,6 +119,9 @@ export function computeMergedData({
         getColumn(row, ["Case Creation Time", "CREATE DATE", "Create Date"], "")
       );
       if (!creatorRaw || !filterDates.includes(createDate)) return;
+
+      // Interaction Ticket dengan Workflow OCR bukan CO: tidak ditarik ke hasil.
+      if (isOcrInteractionTicket(row)) return;
 
       // Creator WCT boleh berasal dari:
       // 1) master agent utama site ini, atau

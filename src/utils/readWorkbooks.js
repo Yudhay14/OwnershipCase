@@ -17,7 +17,7 @@ import { cleanText } from "./text.js";
 const READ_OPTIONS = { type: "array", dense: true };
 const SHEET_OPTIONS = { raw: false, defval: "" };
 
-/** Log Biasa: sheet pertama, raw:false. */
+/** File CRM (log biasa): sheet pertama, raw:false. */
 export function parseLogBiasaBuffer(buffer) {
   try {
     const workbook = XLSX.read(new Uint8Array(buffer), READ_OPTIONS);
@@ -28,7 +28,7 @@ export function parseLogBiasaBuffer(buffer) {
     return { ok: true, rows };
   } catch (err) {
     console.error(err);
-    return { ok: false, message: "Gagal membaca File Log Biasa." };
+    return { ok: false, message: "Gagal membaca File CRM." };
   }
 }
 
@@ -59,7 +59,7 @@ export async function readLogBiasa(file) {
     return parseLogBiasaBuffer(await file.arrayBuffer());
   } catch (err) {
     console.error(err);
-    return { ok: false, message: "Gagal membaca File Log Biasa." };
+    return { ok: false, message: "Gagal membaca File CRM." };
   }
 }
 

@@ -19,12 +19,12 @@ const STEPS = [
   {
     icon: CalendarDays,
     title: "Pilih tab site",
-    text: "Pilih Jakarta atau Jogja di header. Setiap site punya master agent, file GAP/SCH/WCT, hasil distribusi, dan riwayat sendiri.",
+    text: "Pilih Jakarta atau Jogja di header. Setiap site punya master agent, file CRM/SCH/WCT, hasil distribusi, dan riwayat sendiri.",
   },
   {
     icon: UploadCloud,
-    title: "Unggah GAP, SCH, dan WCT",
-    text: "Pilih file GAP (Log Biasa), satu file SCH (Schedule site aktif), dan file WCT (.xlsx / .xls). Cukup satu input SCH - sheet dan master mengikuti tab site.",
+    title: "Unggah CRM, SCH, dan WCT",
+    text: "Pilih file CRM, satu file SCH (Schedule site aktif), dan file WCT (.xlsx / .xls). Cukup satu input SCH - sheet dan master mengikuti tab site.",
   },
   {
     icon: CalendarRange,
@@ -34,7 +34,7 @@ const STEPS = [
   {
     icon: Eye,
     title: 'Klik "1. Munculkan Data"',
-    text: "Log Biasa dan WCT digabung, lalu schedule tiap creator dipetakan. Tabel hasil dan ringkasan akan muncul di bawah.",
+    text: "File CRM dan WCT digabung, lalu schedule tiap creator dipetakan. Tabel hasil dan ringkasan akan muncul di bawah.",
   },
   {
     icon: Shuffle,
@@ -56,6 +56,7 @@ const RULES = [
   "Creator yang tidak ada di master Agent Utama maupun Support site itu tidak diproses.",
   "Agent Jakarta tidak pernah menerima distribusi Jogja, dan sebaliknya.",
   "Nama Creator di tabel selalu nilai asli dari file WCT, tidak pernah diganti.",
+  "Case WCT bertipe Interaction Ticket dengan Workflow OCR bukan CO, jadi tidak ikut ditarik maupun didistribusikan.",
 ];
 
 const LEGEND = [

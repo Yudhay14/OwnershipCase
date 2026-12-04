@@ -45,7 +45,7 @@ export default function WorkspacePage({ app }) {
         ) : !hasProcessed ? (
           <EmptyState
             title={`Belum ada hasil ${SITE_LABELS[site]}`}
-            subtitle={`Unggah GAP, SCH, dan WCT site ${SITE_LABELS[site]} lalu klik "1. Munculkan Data".`}
+            subtitle={`Unggah CRM, SCH, dan WCT site ${SITE_LABELS[site]} lalu klik "1. Munculkan Data".`}
           />
         ) : (
           <>

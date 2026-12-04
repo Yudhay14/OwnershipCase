@@ -1,5 +1,6 @@
 import XLSX from "xlsx-js-style";
 import { freezeHeaderRow } from "./xlsxFreeze.js";
+import { WORKFLOW_HEADERS, isInteractionTicket, workflowHasOcr } from "./workflow.js";
 
 /**
  * GAP CO - validasi hasil export Ownership Digital terhadap file SC dan WCT.
@@ -33,9 +34,6 @@ export const GAP_CO_LABELS = {
 
 const GAP_CO_TITLE_INVALID = "Title WCT tidak mengandung Outbound/Attempt";
 const GAP_CO_DIRECTION_INVALID = "Direction tidak memuat Outbound/Attempt";
-
-/** Header kolom Workflow di file WCT (kolom W). */
-const WORKFLOW_HEADERS = ["WorkFlow", "Workflow", "Work Flow"];
 
 export const GAP_RESULT_LABELS = {
   done: "Done CO",
@@ -130,15 +128,8 @@ export function titleGapCo(title) {
   return GAP_CO_LABELS.inbound;
 }
 
-/**
- * Baris WCT ber-Case Type "Interaction Ticket" masih dicek kolom Workflow (W).
- * Workflow yang memuat "OCR" (mis. `XLSatu_Case_OCR`) dikeluarkan dari hasil,
- * sedangkan "NOCR" (mis. `XLSatu_Case_NONOCR_OWS`) tetap dihitung karena NONOCR
- * mengandung NOCR.
- */
-export function workflowHasOcr(value) {
-  return /ocr/i.test(String(value ?? "").replace(/nocr/gi, " "));
-}
+// Aturan Workflow dipakai bersama menu Ownership (lihat src/utils/workflow.js).
+export { workflowHasOcr };
 
 const EMPTY_HEADER_KEY = /^__EMPTY(_\d+)?$/i;
 
@@ -246,7 +237,7 @@ export function evaluateRow(row, scIndex, wctIndex) {
       if (reason && reasonOk) reasonMatch = true;
       if (!reasonOk) continue;
       gapCo ||= titleGapCo(match.Title);
-      if (caseType !== "Interaction Ticket") continue;
+      if (!isInteractionTicket(caseType)) continue;
       // Interaction Ticket dengan Workflow OCR dikeluarkan dari hasil; Workflow
       // bertanda NOCR (NONOCR) tetap dihitung.
       if (workflowHasOcr(getValue(match, WORKFLOW_HEADERS))) {

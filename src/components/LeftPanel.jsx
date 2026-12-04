@@ -6,7 +6,7 @@ import { SITE_LABELS } from "../utils/sites.js";
 
 /**
  * Control panel kiri. Urutan field:
- * 1 File GAP (Log Biasa), 2 File SCH (Schedule site aktif), 3 File WCT,
+ * 1 File CRM, 2 File SCH (Schedule site aktif), 3 File WCT,
  * lalu Filter Tanggal Log dan tombol 1-2-3.
  *
  * Hanya ada SATU input SCH. Pemrosesan mengikuti tab site yang aktif, jadi
@@ -52,7 +52,7 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
             Penarikan CO
           </p>
           <p className="mt-0.5 text-[10px] leading-tight text-slate-500">
-            Site {SITE_LABELS[site]} &middot; GAP / SCH / WCT
+            Site {SITE_LABELS[site]} &middot; CRM / SCH / WCT
           </p>
         </div>
       </div>
@@ -61,7 +61,7 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
       <div className="flex-1 divide-y divide-line px-4">
         <FileField
           index="1"
-          title="File GAP (Log Biasa)"
+          title="File CRM"
           meta={files.gap}
           accept=".xlsx,.xls,.csv"
           onSelect={(file) => handleFile("gap", file)}
@@ -97,7 +97,7 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
             />
           </div>
           <p className="mt-2 text-[10.5px] leading-relaxed text-slate-400">
-            File GAP, SCH, dan WCT diproses untuk site{" "}
+            File CRM, SCH, dan WCT diproses untuk site{" "}
             <span className="font-semibold text-slate-500">{SITE_LABELS[site]}</span> saja.
           </p>
         </div>
