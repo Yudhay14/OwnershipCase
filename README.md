@@ -25,6 +25,32 @@ npm run build      # production build ke ./dist
 npm run preview    # serve hasil build
 ```
 
+### Penyimpanan bersama (Supabase)
+
+Master agent dan riwayat CO disimpan di Supabase agar tidak hilang saat aplikasi dibuka di
+browser atau komputer lain. Tanpa konfigurasi ini aplikasi tetap berjalan seperti biasa
+(data hanya tersimpan di browser).
+
+1. Buat project di Supabase, lalu jalankan `supabase/schema.sql` di **SQL Editor**
+   (membuat tabel `app_state` beserta policy RLS untuk anon key).
+2. Ambil **Project URL** dan **anon public key** di *Project Settings → API*.
+3. Isi environment:
+   - Netlify: *Site configuration → Environment variables* → `VITE_SUPABASE_URL`,
+     `VITE_SUPABASE_ANON_KEY`.
+   - Lokal: salin `.env.example` menjadi `.env.local`, lalu isi nilainya.
+4. Redeploy (Netlify) atau restart `npm run dev`; variabel `VITE_*` dibaca saat build.
+
+Cara kerja:
+
+- Satu tabel `app_state` berisi 4 baris: `agentOverrides:JAKARTA`, `agentOverrides:JOGJA`,
+  `coHistory:JAKARTA`, dan `coHistory:JOGJA`.
+- Saat aplikasi dibuka, data cloud ditarik sekali. Bila baris cloud belum ada, data lokal
+  yang sudah ada diunggah otomatis (migrasi dari localStorage).
+- Setiap perubahan admin atau run baru langsung dikirim ke Supabase (digabung ~300 ms).
+- `localStorage` tetap dipakai sebagai cache, jadi data terakhir tetap tampil saat offline.
+- Untuk memastikan sudah tersambung, buka **Table Editor → app_state** setelah mengubah
+  master agent; baris `agentOverrides:<SITE>` akan muncul/menunjukkan `updated_at` baru.
+
 ## Verifikasi
 
 ```bash
@@ -138,7 +164,9 @@ src/
 │   ├── text.js · dates.js · columns.js · agents.js
 │   ├── agentStore.js        # master per site + override tambah/hapus/edit/import
 │   ├── agentImport.js       # parsing + validasi + preview Excel master agent
-│   ├── historyStore.js      # riwayat penarikan CO per site (localStorage)
+│   ├── historyStore.js      # riwayat penarikan CO per site (Supabase + cache)
+│   ├── cloud.js             # klien Supabase + baca/tulis tabel app_state
+│   ├── cloudSync.js         # tarik data cloud sekali saat aplikasi dibuka
 │   ├── schedule.js          # parsing Absenteeism/Absenteism, eligibility 05-14
 │   ├── processing.js        # computeMergedData + distribusi per site
 │   ├── readWorkbooks.js     # reader Log Biasa + WCT (mode dense)
@@ -181,7 +209,7 @@ ikut distribusi Jakarta.
 | Checker | Creator duty 05-14 → ownership. Schedule 15+/X/OFF/Support → pool redistribusi site itu, dibagi rata round-robin. Tanpa balancing tambahan |
 | Export | `No, KATEGORI DATA, CASE_ID, CREATE_DATE, CREATOR, SCHEDULE, LOG IN ID, MSISDN, ID 1, CHECKER` — tanpa kolom site/CHECKER TYPE; CASE_ID sebagai text; nama file tetap `Final_Checker_Distribution_Report.xlsx` |
 | Agent list | Daftar dasar di `src/data/siteAgents.js` tidak pernah ditulis ulang. Admin menambah/menghapus/mengedit lewat lapisan override per site |
-| Riwayat | Disimpan per site (`od.coHistory.v1`), maksimal 20 run per site; memuat jumlah case, file sumber, dan rekap per agent |
+| Riwayat | Disimpan per site (`coHistory:<SITE>` di Supabase, cache `od.coHistory.v1`), maksimal 20 run per site; memuat jumlah case, file sumber, dan rekap per agent |
 
 ---
 
@@ -204,7 +232,8 @@ kredensial di `src/config/admin.js`. Setelah masuk:
 Cara kerjanya:
 
 - Daftar dasar per site ada di `src/data/siteAgents.js`; perubahan disimpan sebagai override
-  di `localStorage` (`od.agentOverrides.v2`), terpisah per site.
+  di tabel `app_state` Supabase (`agentOverrides:<SITE>`), terpisah per site;
+  `localStorage` (`od.agentOverrides.v2`) hanya cache.
 - Override lama `od.agentOverrides.v1` (sebelum pemisahan site) dibaca sebagai master Jakarta
   lalu dimigrasikan ke kunci v2; kunci lama tidak dihapus.
 - Tanpa override, daftar efektif **identik** dengan daftar dasar (diuji di
@@ -215,9 +244,9 @@ Cara kerjanya:
   nama agent apa adanya.
 
 > **Catatan keamanan:** aplikasi ini murni front-end, jadi login admin hanyalah **gerbang UI**,
-> bukan proteksi data. Kredensial ada di dalam bundle JavaScript dan `localStorage` bisa diubah
-> manual oleh siapa pun yang memakai browser ini. Bila butuh proteksi nyata, diperlukan
-> backend/autentikasi server.
+> bukan proteksi data. Kredensial ada di dalam bundle JavaScript, dan anon key yang dipakai
+> aplikasi mengizinkan tulis ke tabel `app_state`. Bila butuh proteksi nyata, gunakan Supabase
+> Auth dan ubah policy RLS menjadi berbasis user (bukan `anon`).
 
 ---
 
@@ -231,7 +260,8 @@ Tombol **Riwayat** di control panel membuka riwayat per site:
 - hapus riwayat site.
 
 Run tercatat otomatis setiap kali **2. Bagi Checker** dijalankan. Yang disimpan hanya
-ringkasan (bukan seluruh baris hasil) agar localStorage tetap ringan.
+ringkasan (bukan seluruh baris hasil) agar data tetap ringan. Disimpan di Supabase
+(`coHistory:<SITE>`) dengan cache `localStorage` (`od.coHistory.v1`).
 
 ---
 

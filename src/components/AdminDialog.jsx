@@ -41,7 +41,8 @@ import { DEFAULT_SITE, SITE_LABELS } from "../utils/sites.js";
  * lihat jumlah agent per kategori.
  *
  * Daftar dasar di src/data/siteAgents.js tidak pernah diubah; semua perubahan
- * disimpan sebagai override per site di localStorage sehingga bisa dibalik.
+ * disimpan sebagai override per site di Supabase (cache: localStorage) sehingga
+ * bisa dibalik dan ikut tersinkron di browser lain.
  */
 
 const INPUT =
@@ -76,6 +77,7 @@ export default function AdminDialog({ open, onClose }) {
   const [newChannel, setNewChannel] = useState("");
   const [newStatus, setNewStatus] = useState(AGENT_LISTS.REGULAR);
   const [formMessage, setFormMessage] = useState(null);
+  const [addedKey, setAddedKey] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [editing, setEditing] = useState(null);
   const [importState, setImportState] = useState(null);
@@ -90,6 +92,7 @@ export default function AdminDialog({ open, onClose }) {
     setNewChannel("");
     setNewStatus(AGENT_LISTS.REGULAR);
     setFormMessage(null);
+    setAddedKey(null);
     setPendingDelete(null);
     setEditing(null);
     setImportState(null);
@@ -115,6 +118,16 @@ export default function AdminDialog({ open, onClose }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  // Setelah agent ditambahkan, gulir daftar ke barisnya supaya admin langsung
+  // melihat hasilnya (agent baru selalu berada di urutan paling akhir).
+  useEffect(() => {
+    if (!addedKey) return undefined;
+    const row = document.getElementById(`admin-row-${addedKey}`);
+    row?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const timer = window.setTimeout(() => setAddedKey(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [addedKey, tab, site]);
 
   const lists = {
     [AGENT_LISTS.REGULAR]: { label: "Agent Utama", list: store.agentMaster },
@@ -156,6 +169,7 @@ export default function AdminDialog({ open, onClose }) {
     setQuery("");
     setNewStatus(next);
     setFormMessage(null);
+    setAddedKey(null);
     setPendingDelete(null);
     setEditing(null);
   }
@@ -169,9 +183,15 @@ export default function AdminDialog({ open, onClose }) {
         : store.addSupport(payload);
 
     if (result.ok) {
+      // Pindah ke kategori tujuan dan kosongkan pencarian, kalau tidak agent
+      // baru tidak kelihatan saat kategori di form beda dengan tab yang dibuka
+      // atau saat kolom cari masih berisi kata kunci.
+      setTab(newStatus);
+      setQuery("");
+      setAddedKey(agentKey(payload));
       setFormMessage({
         tone: "success",
-        text: `${newName.trim()} ditambahkan ke ${AGENT_STATUS_LABELS[newStatus]}.`,
+        text: `${newName.trim()} ditambahkan ke ${AGENT_STATUS_LABELS[newStatus]} site ${SITE_LABELS[site]}.`,
       });
       setNewName("");
       setNewChannel("");
@@ -322,8 +342,8 @@ export default function AdminDialog({ open, onClose }) {
                         Master Data Agent
                       </h2>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        Jakarta dan Jogja punya master agent sendiri. Perubahan disimpan di
-                        browser ini dan bisa dibalik.
+                        Jakarta dan Jogja punya master agent sendiri. Perubahan disimpan ke
+                        database bersama dan bisa dibalik.
                       </p>
                     </div>
                   </div>
@@ -730,7 +750,12 @@ export default function AdminDialog({ open, onClose }) {
                         return (
                           <li
                             key={key}
-                            className="grid grid-cols-[1fr_110px_96px] items-center gap-2 bg-white px-2.5 py-1.5 transition-colors hover:bg-slate-50"
+                            id={`admin-row-${key}`}
+                            className={`grid grid-cols-[1fr_110px_96px] items-center gap-2 px-2.5 py-1.5 transition-colors ${
+                              addedKey === key
+                                ? "bg-brand-50 ring-1 ring-inset ring-brand-400"
+                                : "bg-white hover:bg-slate-50"
+                            }`}
                           >
                             <div className="min-w-0">
                               <p className="truncate text-[12.5px] font-medium text-ink" title={agent.name}>

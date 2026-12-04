@@ -1,6 +1,7 @@
 import { JAKARTA_AGENTS, JOGJA_AGENTS } from "../data/siteAgents.js";
 import { cleanText, normalizeKey } from "./text.js";
 import { DEFAULT_SITE, SITE_ORDER, normalizeSite } from "./sites.js";
+import { cloudEnabled, readCloudState, writeCloudState } from "./cloud.js";
 
 /**
  * Master agent per site (Jakarta & Jogja) yang bisa diubah admin.
@@ -9,17 +10,19 @@ import { DEFAULT_SITE, SITE_ORDER, normalizeSite } from "./sites.js";
  *  - Daftar dasar per site ada di src/data/siteAgents.js (hasil migrasi, tidak
  *    pernah ditulis ulang dari UI).
  *  - Perubahan admin (tambah, hapus, edit, pindah kategori, import) disimpan
- *    sebagai LAPISAN OVERRIDE di localStorage, terpisah untuk tiap site.
+ *    sebagai LAPISAN OVERRIDE per site: sumber utama Supabase (tabel app_state,
+ *    key `agentOverrides:<SITE>`), dengan localStorage sebagai cache/offline.
  *  - Tanpa override, daftar efektif IDENTIK dengan daftar dasar site tersebut.
  *  - Data lama (override versi 1, sebelum pemisahan site) dibaca sebagai site
  *    Jakarta, lalu disimpan ke kunci baru tanpa menghapus kunci lama.
  *
- * CATATAN KEAMANAN: aplikasi ini murni front-end (tanpa server), jadi
+ * CATATAN KEAMANAN: aplikasi ini front-end + Supabase tanpa login Supabase, jadi
  * kredensial admin hanya berfungsi sebagai gerbang UI, bukan proteksi data.
  */
 
 const STORAGE_KEY = "od.agentOverrides.v2";
 const LEGACY_STORAGE_KEY = "od.agentOverrides.v1";
+const CLOUD_KEY_PREFIX = "agentOverrides:";
 
 export const AGENT_LISTS = { REGULAR: "regular", SUPPORT: "support" };
 
@@ -145,7 +148,7 @@ function sanitize(raw) {
   return next;
 }
 
-function persist() {
+function persistLocal() {
   const store = storage();
   if (!store) return;
   try {
@@ -153,6 +156,77 @@ function persist() {
   } catch {
     /* storage penuh atau diblokir - perubahan tetap berlaku untuk sesi ini */
   }
+}
+
+/* -------------------------------------------------------------------- cloud */
+
+const CLOUD_PUSH_DELAY = 300;
+const pendingCloudSites = new Set();
+const dirtyCloudSites = new Set();
+let cloudTimer = null;
+
+/** Kirim override satu site ke Supabase (digabung ~300 ms agar tidak spam). */
+function queueCloudPush(site) {
+  if (!cloudEnabled) return;
+  const target = normalizeSite(site);
+  dirtyCloudSites.add(target);
+  pendingCloudSites.add(target);
+  if (cloudTimer) return;
+
+  cloudTimer = setTimeout(() => {
+    cloudTimer = null;
+    const targets = [...pendingCloudSites];
+    pendingCloudSites.clear();
+    targets.forEach((targetSite) => {
+      void writeCloudState(`${CLOUD_KEY_PREFIX}${targetSite}`, overrides[targetSite]);
+    });
+  }, CLOUD_PUSH_DELAY);
+}
+
+/**
+ * Simpan override ke localStorage (cache) lalu ke Supabase.
+ * Tanpa argumen = kedua site (dipakai reset total).
+ */
+function persist(...sites) {
+  persistLocal();
+  const targets = sites.length > 0 ? sites : SITE_ORDER;
+  targets.forEach(queueCloudPush);
+}
+
+function siteStateIsEmpty(state) {
+  return [state.regular, state.support].every(
+    (list) =>
+      list.added.length === 0 && list.removed.length === 0 && Object.keys(list.edits).length === 0
+  );
+}
+
+/**
+ * Ambil override dari Supabase sekali saat aplikasi dibuka.
+ *  - Baris cloud ada    -> data cloud dipakai (menimpa cache localStorage).
+ *  - Baris cloud kosong -> override lokal diunggah (migrasi data lama).
+ * Site yang sudah diubah pengguna sebelum proses ini selesai tidak ditimpa.
+ */
+export async function hydrateAgentOverrides() {
+  if (!cloudEnabled) return { ok: false, reason: "disabled" };
+
+  for (const site of SITE_ORDER) {
+    const result = await readCloudState(`${CLOUD_KEY_PREFIX}${site}`);
+    if (!result.ok) continue;
+
+    if (result.value && typeof result.value === "object") {
+      if (dirtyCloudSites.has(site)) continue;
+      overrides[site] = sanitizeSiteState(result.value);
+      emit();
+      continue;
+    }
+
+    if (!siteStateIsEmpty(overrides[site])) {
+      await writeCloudState(`${CLOUD_KEY_PREFIX}${site}`, overrides[site]);
+    }
+  }
+
+  persistLocal();
+  return { ok: true };
 }
 
 function emit() {
@@ -173,7 +247,7 @@ export function loadOverrides() {
 
     const legacy = store.getItem(LEGACY_STORAGE_KEY);
     overrides = legacy ? sanitize(JSON.parse(legacy)) : emptyOverrides();
-    if (legacy) persist();
+    if (legacy) persistLocal();
   } catch {
     overrides = emptyOverrides();
   }
@@ -368,14 +442,14 @@ export function addAgent(list, input, site = DEFAULT_SITE) {
   }
 
   addToState(site, target, entry);
-  persist();
+  persist(site);
   emit();
   return { ok: true };
 }
 
 export function removeAgent(list, key, site = DEFAULT_SITE) {
   removeFromState(site, list, key);
-  persist();
+  persist(site);
   emit();
   return { ok: true };
 }
@@ -383,7 +457,7 @@ export function removeAgent(list, key, site = DEFAULT_SITE) {
 export function restoreAgent(list, key, site = DEFAULT_SITE) {
   const state = listState(site, list);
   state.removed = state.removed.filter((removedKey) => removedKey !== key);
-  persist();
+  persist(site);
   emit();
   return { ok: true };
 }
@@ -428,7 +502,7 @@ export function updateAgent(site, list, key, patch = {}) {
     addToState(site, targetList, entry);
   }
 
-  persist();
+  persist(site);
   emit();
   return { ok: true };
 }
@@ -477,7 +551,7 @@ export function importAgents(site, rows, mode = IMPORT_MODES.MERGE) {
       state.added.push({ name: entry.name, ldap: entry.ldap, channel: entry.channel });
     });
 
-    persist();
+    persist(normalized);
     emit();
     return {
       ok: true,
@@ -518,7 +592,7 @@ export function importAgents(site, rows, mode = IMPORT_MODES.MERGE) {
     imported += 1;
   });
 
-  persist();
+  persist(normalized);
   emit();
   return { ok: true, mode, imported, skipped };
 }
@@ -534,7 +608,7 @@ export function resetOverrides() {
 export function resetSiteOverrides(site) {
   const normalized = normalizeSite(site);
   overrides[normalized] = emptySiteState();
-  persist();
+  persist(normalized);
   emit();
   return { ok: true };
 }

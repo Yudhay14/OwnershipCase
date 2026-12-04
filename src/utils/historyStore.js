@@ -1,5 +1,6 @@
 import { cleanText } from "./text.js";
 import { SITE_ORDER, normalizeSite } from "./sites.js";
+import { cloudEnabled, readCloudState, writeCloudState } from "./cloud.js";
 
 /**
  * Riwayat penarikan CO per site.
@@ -8,11 +9,12 @@ import { SITE_ORDER, normalizeSite } from "./sites.js";
  * nama file sumber, dan rekap per agent. Riwayat dipisah per site sehingga data
  * Jakarta dan Jogja tidak pernah tercampur.
  *
- * Catatan: aplikasi ini front-end murni, jadi riwayat tersimpan di localStorage
- * browser yang dipakai (bukan database server).
+ * Penyimpanan: Supabase (tabel app_state, key `coHistory:<SITE>`) agar riwayat
+ * tidak hilang saat dibuka di browser lain; localStorage dipakai sebagai cache.
  */
 
 const STORAGE_KEY = "od.coHistory.v1";
+const CLOUD_KEY_PREFIX = "coHistory:";
 const MAX_RUNS_PER_SITE = 20;
 
 let history = { JAKARTA: [], JOGJA: [] };
@@ -73,7 +75,7 @@ function sanitize(raw) {
   return next;
 }
 
-function persist() {
+function persistLocal() {
   const store = storage();
   if (!store) return;
   try {
@@ -81,6 +83,66 @@ function persist() {
   } catch {
     /* storage penuh - riwayat tetap ada untuk sesi ini */
   }
+}
+
+/* -------------------------------------------------------------------- cloud */
+
+const CLOUD_PUSH_DELAY = 300;
+const pendingCloudSites = new Set();
+const dirtyCloudSites = new Set();
+let cloudTimer = null;
+
+/** Kirim riwayat satu site ke Supabase (digabung ~300 ms). */
+function queueCloudPush(site) {
+  if (!cloudEnabled) return;
+  const target = normalizeSite(site);
+  dirtyCloudSites.add(target);
+  pendingCloudSites.add(target);
+  if (cloudTimer) return;
+
+  cloudTimer = setTimeout(() => {
+    cloudTimer = null;
+    const targets = [...pendingCloudSites];
+    pendingCloudSites.clear();
+    targets.forEach((targetSite) => {
+      void writeCloudState(`${CLOUD_KEY_PREFIX}${targetSite}`, history[targetSite]);
+    });
+  }, CLOUD_PUSH_DELAY);
+}
+
+/** Simpan riwayat ke localStorage (cache) lalu ke Supabase. */
+function persist(...sites) {
+  persistLocal();
+  const targets = sites.length > 0 ? sites : SITE_ORDER;
+  targets.forEach(queueCloudPush);
+}
+
+/**
+ * Ambil riwayat dari Supabase sekali saat aplikasi dibuka.
+ *  - Baris cloud ada    -> data cloud dipakai (termasuk riwayat kosong).
+ *  - Baris cloud kosong -> riwayat lokal diunggah (migrasi data lama).
+ */
+export async function hydrateHistory() {
+  if (!cloudEnabled) return { ok: false, reason: "disabled" };
+
+  for (const site of SITE_ORDER) {
+    const result = await readCloudState(`${CLOUD_KEY_PREFIX}${site}`);
+    if (!result.ok) continue;
+
+    if (Array.isArray(result.value)) {
+      if (dirtyCloudSites.has(site)) continue;
+      history[site] = sanitize({ [site]: result.value })[site];
+      emit();
+      continue;
+    }
+
+    if (history[site].length > 0) {
+      await writeCloudState(`${CLOUD_KEY_PREFIX}${site}`, history[site]);
+    }
+  }
+
+  persistLocal();
+  return { ok: true };
 }
 
 function emit() {
@@ -159,14 +221,15 @@ export function recordRun({ site, counts = {}, files = {}, rows = [], eligible =
   });
 
   history[normalized] = [run, ...history[normalized]].slice(0, MAX_RUNS_PER_SITE);
-  persist();
+  persist(normalized);
   emit();
   return run;
 }
 
 export function clearSiteHistory(site) {
-  history[normalizeSite(site)] = [];
-  persist();
+  const normalized = normalizeSite(site);
+  history[normalized] = [];
+  persist(normalized);
   emit();
   return { ok: true };
 }
