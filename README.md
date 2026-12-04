@@ -271,23 +271,26 @@ Menu kedua untuk memvalidasi hasil export CO. Alurnya: export dari menu
 **Ownership/Penarikan CO** (`Final_Checker_Distribution_Report.xlsx`) dipakai sebagai **File GAP
 Export**, lalu dicocokkan dengan file **SC** dan **WCT**.
 
-Aturan validasi (port apa adanya dari `GAPCO_v2.html`):
+Aturan validasi:
 
 | Area | Aturan |
 |---|---|
 | BIASA | Case ID diawali `C`; dicocokkan dengan `Title` file SC (`/C\d+/i`); `Direction` harus memuat **Outbound** (atau **Attempt**) agar Done CO. Case ID ditemukan tetapi Direction tanpa kata itu - bukan hanya typo - terbaca **Belum CO** |
-| WCT | Case ID 15 digit ke atas; dicocokkan dengan `Title` file WCT (`/\d{16}/`); `Case Type` harus **Interaction Ticket** agar Done CO |
-| GAP CO (BIASA) | Kolom GAP CO diisi dari `Direction` file SC: `Outbound`/`Attempt` → isi sama + Done CO; arah lain → `Inbound` + Belum CO |
-| GAP CO (WCT) | Setelah Case ID dan Case Type lolos, `Title` (kolom F) WCT dicek ulang: harus memuat **Outbound** atau **Attempt**. Selain itu (termasuk typo `Outboun`/`Attemp`) → `Belum CO` + `Inbound` |
-| Workflow (WCT) | Baris `Interaction Ticket` juga dicek kolom `WorkFlow` (W): workflow yang memuat **OCR** (mis. `XLSatu_Case_OCR`) dibuang dari hasil (bukan CO, tanpa baris `Belum CO`); workflow yang memuat **NOCR** (mis. `XLSatu_Case_NONOCR_OWS`) tetap masuk hasil sebagai CO |
-| REASON ID | Bila file masih punya kolom REASON ID, perbandingan reason lama tetap dijalankan |
-| Hasil | `Done CO` / `Belum CO` / `CO Tidak Sesuai` |
+| WCT - Case ID | `CASE_ID` dicocokkan dengan `Title` file WCT (`/\d{16}/`); semua baris WCT dengan Case ID itu ikut diperiksa |
+| WCT - ID 1 | `ID 1` (kolom J file export) dibandingkan dengan `Case Service Type` (kolom D WCT). Pemisah `->` di file WCT dan spasi di file export dinormalisasi dulu, jadi keduanya dianggap sama |
+| WCT - Case Type | `Case Type` WCT harus **Interaction Ticket** |
+| WCT - Title | `Title` (kolom F) WCT harus memuat **Outbound** atau **Attempt**. Selain itu (termasuk typo `Outboun`/`Attemp`) dianggap gagal |
+| Hasil | Semua validasi lolos → `Done CO`; Case ID ditemukan tetapi ID 1 berbeda / Case Type salah / Title typo → `CO Tidak Sesuai` dengan `Result GAP CO` `Inbound`; Case ID tidak ditemukan → `Belum CO` |
+| REASON ID | Bila file masih punya kolom REASON ID (format lama), perbandingan reason tetap dijalankan untuk baris BIASA |
 | Title WCT | Ditulis tepat di sebelah `CASE_ID`, berisi Title baris WCT yang cocok |
-| Output | Data GAP apa adanya + **Title WCT**, **Result**, **Keterangan**, **GAP CO**; unduhan `Hasil_Proses_GAP_CO.xlsx` |
+| Output | Data GAP apa adanya + **Title WCT**, **Status**, **Keterangan**, lalu **Result GAP CO** di kolom terakhir; unduhan `Hasil_Proses_GAP_CO.xlsx` |
+| Warna Result GAP CO | Selalu berlatar **kuning**; teks **hijau** untuk Done CO, **oranye** untuk Inbound, **merah** untuk Belum CO |
 | `__EMPTY` | Kolom tanpa header yang dinamai SheetJS `__EMPTY`/`__EMPTY_1`/... dibuang |
 
-`evaluateRow`, `buildSCIndex`, dan `buildWCTIndex` di `src/utils/gapco.js` diuji parity
-langsung terhadap fungsi yang sama di `GAPCO_v2.html` (`tests/gapco.test.mjs`).
+Helper (`normalizeHeader`, `getValue`, `clean`, index SC/WCT) diuji parity terhadap
+fungsi yang sama di `GAPCO_v2.html`, sedangkan aturan validasi diuji langsung di
+`tests/gapco.test.mjs`. Menu **Ownership** tetap membuang Interaction Ticket ber-Workflow
+OCR; GAP CO tidak lagi membuang baris tersebut dan memvalidasinya seperti baris WCT lain.
 
 ## Berkas besar (WCT 39-50 MB)
 

@@ -105,7 +105,8 @@ write(
     [1, "BIASA", "C100", FILE_DATE, "Yulia Prihatini", "5", "VADS.YULI1524", "628110001", "ID-1", "Yulia Prihatini"],
     [2, "BIASA", "C101", FILE_DATE, "Arpin", "6a", "VADS.Arpin1534", "628110002", "ID-2", "Arpin"],
     // CASE_ID sengaja ditulis sebagai teks agar tidak jadi notasi ilmiah.
-    [3, "WCT", "6281234567890123", FILE_DATE, "Gilang Ramadhan", "7", "VADS.GRAMADH", "628110003", "ID-3", "Gilang Ramadhan"],
+    // ID 1 harus sama dengan Case Service Type di WCTRef agar validasinya lolos.
+    [3, "WCT", "6281234567890123", FILE_DATE, "Gilang Ramadhan", "7", "VADS.GRAMADH", "628110003", "CS-PAKET", "Gilang Ramadhan"],
   ],
   "GapExport.xlsx"
 );

@@ -1,14 +1,21 @@
 import StatusBadge from "./StatusBadge.jsx";
-import { GAP_RESULT_KEYS, GAP_CO_KEY } from "../utils/gapco.js";
+import { GAP_RESULT_KEYS, GAP_CO_KEY, GAP_STATUS_KEY } from "../utils/gapco.js";
 
 /**
  * Tabel hasil GAP CO. Kolom mengikuti data GAP apa adanya (urutan kunci dari
  * file export Ownership Digital), ditambah Title WCT di sebelah CASE_ID, lalu
- * ditutup kolom Result, Keterangan, dan GAP CO. Tabel mengisi sisa tinggi
- * workspace dan punya scroll sendiri.
+ * ditutup Status, Keterangan, dan Result GAP CO (paling kanan). Tabel mengisi
+ * sisa tinggi workspace dan punya scroll sendiri.
  */
 
-const RESULT_VARIANT = {
+// Result GAP CO: kolom kuning dengan teks hijau / oranye / merah.
+const RESULT_TEXT_CLASS = {
+  "Done CO": "text-success-700",
+  Inbound: "text-orange-700",
+  "Belum CO": "text-red-700",
+};
+
+const STATUS_VARIANT = {
   "Done CO": "done",
   "Belum CO": "belum",
   "CO Tidak Sesuai": "tidak",
@@ -56,12 +63,12 @@ export default function GapCoTable({ rows }) {
                 </th>
               ))}
               <th scope="col" className={`${TH} w-[128px]`}>
-                Result
+                {GAP_STATUS_KEY}
               </th>
               <th scope="col" className={`${TH} min-w-[190px]`}>
                 Keterangan
               </th>
-              <th scope="col" className={`${TH} min-w-[110px]`}>
+              <th scope="col" className={`${TH} w-[120px]`}>
                 {GAP_CO_KEY}
               </th>
             </tr>
@@ -85,8 +92,8 @@ export default function GapCoTable({ rows }) {
                 ))}
 
                 <td className={TD}>
-                  <StatusBadge variant={RESULT_VARIANT[row.Result] || "neutral"}>
-                    {row.Result}
+                  <StatusBadge variant={STATUS_VARIANT[row[GAP_STATUS_KEY]] || "neutral"}>
+                    {row[GAP_STATUS_KEY]}
                   </StatusBadge>
                 </td>
 
@@ -94,11 +101,10 @@ export default function GapCoTable({ rows }) {
                   {String(row.Keterangan ?? "")}
                 </td>
 
-                <td
-                  className={`${TD} max-w-[140px] truncate text-slate-500`}
-                  title={String(row[GAP_CO_KEY] ?? "")}
-                >
-                  {String(row[GAP_CO_KEY] ?? "") || "—"}
+                <td className="bg-[#FFEB9C] px-3 text-center align-middle text-[12.5px] font-semibold">
+                  <span className={RESULT_TEXT_CLASS[row[GAP_CO_KEY]] || "text-slate-700"}>
+                    {row[GAP_CO_KEY]}
+                  </span>
                 </td>
               </tr>
             ))}
@@ -111,7 +117,7 @@ export default function GapCoTable({ rows }) {
           Menampilkan <span className="font-semibold text-slate-700">{rows.length}</span> baris
         </p>
         <p className="hidden text-[11px] text-slate-400 sm:block">
-          Data GAP ditampilkan apa adanya &middot; ditambah kolom Title WCT, Result, Keterangan, dan GAP CO
+          Data GAP ditampilkan apa adanya &middot; ditambah kolom Title WCT, Status, Keterangan, dan Result GAP CO
         </p>
       </div>
     </div>

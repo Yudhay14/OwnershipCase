@@ -294,12 +294,17 @@ function effective(list, site) {
   const seenNames = new Set();
   const out = [];
 
-  const push = (agent, key) => {
+  const push = (agent, key, explicit = false) => {
     const entry = cleanEntry(agent);
     if (!entry.name) return;
     const identity = key || agentKey(entry);
     const nameKey = normalizeKey(entry.name);
-    if (removed.has(identity) || seen.has(identity) || seenNames.has(nameKey)) return;
+    // Entri `added` adalah keanggotaan eksplisit, jadi tidak boleh dibatalkan
+    // oleh `removed` yang key-nya kebetulan sama (agent dasar tanpa LDAP punya
+    // key `name:...` yang sama dengan baris import tanpa LDAP).
+    if ((!explicit && removed.has(identity)) || seen.has(identity) || seenNames.has(nameKey)) {
+      return;
+    }
     seen.add(identity);
     seenNames.add(nameKey);
     out.push({ ...entry, key: identity, site: normalized, status: list });
@@ -312,7 +317,7 @@ function effective(list, site) {
 
   state.added.forEach((agent) => {
     const key = agentKey(agent);
-    push(state.edits[key] ? { ...agent, ...state.edits[key] } : agent, key);
+    push(state.edits[key] ? { ...agent, ...state.edits[key] } : agent, key, true);
   });
 
   return out;
@@ -539,16 +544,42 @@ export function importAgents(site, rows, mode = IMPORT_MODES.MERGE) {
   if (mode === IMPORT_MODES.REPLACE) {
     overrides[normalized] = emptySiteState();
     const next = overrides[normalized];
-
-    [AGENT_LISTS.REGULAR, AGENT_LISTS.SUPPORT].forEach((list) => {
-      next[list].removed = baseFor(normalized, list).map(agentKey);
-    });
+    const replacedBaseKeys = new Set();
+    const seenInFile = new Set();
 
     entries.forEach((entry) => {
-      const key = agentKey(entry);
+      const nameKey = normalizeKey(entry.name);
+      if (seenInFile.has(nameKey)) return;
+      seenInFile.add(nameKey);
+
       const state = next[entry.status];
-      if (state.added.some((added) => agentKey(added) === key)) return;
+
+      // Nama yang sudah ada di daftar dasar memakai entri dasar itu (LDAP-nya
+      // dipertahankan, datanya ditimpa baris file). Agent dasar yang dilewati
+      // baru ditandai `removed` di bawah, supaya tidak ada baris import yang
+      // hilang karena key `name:...` bertabrakan dengan key `removed`.
+      const base = baseFor(normalized, entry.status).find(
+        (agent) => normalizeKey(agent.name) === nameKey
+      );
+
+      if (base) {
+        const baseKey = agentKey(base);
+        replacedBaseKeys.add(baseKey);
+        state.edits[baseKey] = {
+          name: entry.name,
+          ldap: entry.ldap || base.ldap,
+          channel: entry.channel,
+        };
+        return;
+      }
+
       state.added.push({ name: entry.name, ldap: entry.ldap, channel: entry.channel });
+    });
+
+    [AGENT_LISTS.REGULAR, AGENT_LISTS.SUPPORT].forEach((list) => {
+      next[list].removed = baseFor(normalized, list)
+        .map(agentKey)
+        .filter((key) => !replacedBaseKeys.has(key));
     });
 
     persist(normalized);

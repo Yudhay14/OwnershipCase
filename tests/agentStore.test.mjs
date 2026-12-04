@@ -22,6 +22,7 @@ import {
   resetOverrides,
   resetSiteOverrides,
   restoreAgent,
+  setOverrides,
   updateAgent,
 } from "../src/utils/agentStore.js";
 import { findRegularAgent, findSupportAgent } from "../src/utils/agents.js";
@@ -291,6 +292,54 @@ test("import replace mengganti seluruh master site itu saja", () => {
 
   resetSiteOverrides(SITES.JOGJA);
   assert.equal(getMasterAgentCount(SITES.JOGJA), JOG_UTAMA);
+});
+
+test("import replace tidak menghilangkan agent yang namanya sama dengan daftar dasar", () => {
+  resetOverrides();
+
+  // "Yulia Prihatini" ada di daftar dasar dengan LDAP; "Jupra Fredi Marbun" ada
+  // tanpa LDAP (key `name:...`). Keduanya dulu hilang setelah mode replace
+  // karena key-nya ikut masuk daftar `removed`.
+  const result = importAgents(
+    SITES.JAKARTA,
+    [
+      { name: "Yulia Prihatini", channel: "XL Home Prio WABA", status: "regular" },
+      { name: "Jupra Fredi Marbun", channel: "XL HOME WABA", status: "regular" },
+      { name: "Support Baru Replace", status: "support" },
+    ],
+    IMPORT_MODES.REPLACE
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(result.imported, 3);
+  assert.equal(getMasterAgentCount(SITES.JAKARTA), 2);
+  assert.equal(getSupportAgentCount(SITES.JAKARTA), 1);
+  // LDAP daftar dasar dipertahankan walau file tidak punya kolom LDAP.
+  assert.equal(findRegularAgent("VADS.YULI1524").name, "Yulia Prihatini");
+  assert.equal(findRegularAgent("Jupra Fredi Marbun").name, "Jupra Fredi Marbun");
+
+  resetOverrides();
+});
+
+test("agent yang ditambahkan tetap tampil walau key-nya ada di daftar removed", () => {
+  // Kompatibilitas data lama: hasil import replace versi sebelumnya menyimpan
+  // baris file sebagai `added` sementara key agent dasar tanpa LDAP ditandai
+  // `removed`. Entri `added` harus tetap dihitung.
+  setOverrides({
+    JAKARTA: {
+      regular: {
+        added: [{ name: "Jupra Fredi Marbun", ldap: "", channel: "XL HOME WABA" }],
+        removed: ["name:juprafredimarbun"],
+        edits: {},
+      },
+      support: { added: [], removed: [], edits: {} },
+    },
+  });
+
+  assert.equal(getMasterAgentCount(SITES.JAKARTA), JKT_UTAMA);
+  assert.equal(findRegularAgent("Jupra Fredi Marbun").name, "Jupra Fredi Marbun");
+
+  resetOverrides();
 });
 
 test("findDuplicateInSite mencari di kedua kategori pada site yang sama", () => {

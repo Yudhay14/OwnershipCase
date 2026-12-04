@@ -22,15 +22,16 @@ import {
   GAP_EXPORT_FILENAME,
   GAP_RESULT_KEYS,
   GAP_CO_KEY,
+  GAP_STATUS_KEY,
   WCT_TITLE_KEY,
   titleGapCo,
-  workflowHasOcr,
   stripEmptyColumns,
 } from "../src/utils/gapco.js";
 
 /**
- * Parity test GAP CO: helper ported harus berperilaku persis sama dengan fungsi
- * yang masih ada di GAPCO_v2.html. Fungsi diekstrak dari file HTML apa adanya.
+ * Helper GAP CO diuji parity terhadap fungsi yang sama di GAPCO_v2.html. Aturan
+ * validasi sendiri sudah berubah mengikuti alur menu GAP CO yang baru, jadi
+ * evaluateRow diuji langsung di bawah (bukan lagi parity).
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,7 +60,6 @@ const HELPERS = [
   "cleanCaseId",
   "buildSCIndex",
   "buildWCTIndex",
-  "evaluateRow",
 ];
 
 const legacySource =
@@ -74,7 +74,6 @@ const ported = {
   cleanCaseId,
   buildSCIndex,
   buildWCTIndex,
-  evaluateRow,
 };
 
 /* --------------------------------------------------------------- mock files */
@@ -168,187 +167,153 @@ test("GAP CO indexes match the legacy implementation", () => {
   );
 });
 
-test("evaluateRow matches the legacy implementation on every row", () => {
-  const portedSC = ported.buildSCIndex(scRows);
-  const portedWCT = ported.buildWCTIndex(wctRows);
-  const legacySC = legacy.buildSCIndex(scRows);
-  const legacyWCT = legacy.buildWCTIndex(wctRows);
-
-  for (const row of gapRows) {
-    const expected = legacy.evaluateRow(row, legacySC, legacyWCT);
-    // Kolom GAP CO dan Title WCT tidak dibandingkan: keduanya kolom baru, bukan
-    // bagian dari port.
-    const {
-      [GAP_CO_KEY]: _gapCo,
-      [WCT_TITLE_KEY]: _wctTitle,
-      ...actual
-    } = ported.evaluateRow(row, portedSC, portedWCT);
-
-    // Satu aturan sengaja berubah: BIASA yang Case ID-nya ditemukan tetapi
-    // Direction tanpa Outbound/Attempt kini Belum CO (dulu CO Tidak Sesuai).
-    if (expected.Keterangan === "Direction bukan Outbound") {
-      assert.deepEqual(
-        actual,
-        { Result: "Belum CO", Keterangan: "Direction tidak memuat Outbound/Attempt" },
-        `aturan baru untuk ${JSON.stringify(row)}`
-      );
-      continue;
-    }
-
-    assert.deepEqual(actual, expected, `evaluateRow(${JSON.stringify(row)})`);
-  }
-});
-
-test("GAP CO result rules are locked", () => {
-  const scIndex = buildSCIndex(scRows);
-  const wctIndex = buildWCTIndex(wctRows);
-
-  // BIASA dengan Direction Outbound -> Done CO, GAP CO dari Direction file SC.
-  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C100" }, scIndex, wctIndex), {
-    Result: "Done CO",
-    Keterangan: "OK",
-    "GAP CO": "Outbound",
-    "Title WCT": "",
-  });
-
-  // BIASA dengan Direction Inbound -> acuan ditemukan tanpa Outbound/Attempt,
-  // jadi Belum CO (bukan CO Tidak Sesuai).
-  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C101" }, scIndex, wctIndex), {
-    Result: "Belum CO",
-    Keterangan: "Direction tidak memuat Outbound/Attempt",
-    "GAP CO": "Inbound",
-    "Title WCT": "",
-  });
-
-  // Case ID tidak ada di SC -> Belum CO.
-  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C999" }, scIndex, wctIndex), {
-    Result: "Belum CO",
-    Keterangan: "Case ID tidak ditemukan",
-    "GAP CO": "",
-    "Title WCT": "",
-  });
-
-  // WCT dengan Case Type Interaction Ticket dan Title memuat Outbound -> Done CO.
-  assert.deepEqual(
-    evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567890123" }, scIndex, wctIndex),
+test("WCT membandingkan ID 1 dengan Case Service Type (pemisah -> = spasi)", () => {
+  const rows = [
     {
-      Result: "Done CO",
-      Keterangan: "OK",
-      "GAP CO": "Outbound",
-      "Title WCT": "6281234567890123 - Outbound - WCT",
-    }
-  );
-
-  // WCT dengan Case Type lain -> CO Tidak Sesuai, GAP CO tetap dari Title WCT.
-  assert.deepEqual(
-    evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567890124" }, scIndex, wctIndex),
-    {
-      Result: "CO Tidak Sesuai",
-      Keterangan: "Case Type bukan Interaction Ticket",
-      "GAP CO": "Inbound",
-      "Title WCT": "6281234567890124 - WCT",
-    }
-  );
-
-  // REASON ID lama tetap dipakai bila kolomnya masih ada.
-  assert.deepEqual(
-    evaluateRow({ "REASON ID": "R-TAGIHAN", CASE_ID: "C101" }, scIndex, wctIndex),
-    {
-      Result: "Belum CO",
-      Keterangan: "Direction tidak memuat Outbound/Attempt",
-      "GAP CO": "Inbound",
-      "Title WCT": "",
-    }
-  );
-  assert.deepEqual(
-    evaluateRow({ "REASON ID": "R-TAGIHAN", CASE_ID: "C102" }, scIndex, wctIndex),
-    { Result: "CO Tidak Sesuai", Keterangan: "Reason ID berbeda", "GAP CO": "", "Title WCT": "" }
-  );
-
-  // Format Case ID tak dikenali tetap jatuh ke Belum CO.
-  assert.deepEqual(evaluateRow({ CASE_ID: "ABC" }, scIndex, wctIndex), {
-    Result: "Belum CO",
-    Keterangan: "Format Case ID tidak dikenali",
-    "GAP CO": "",
-    "Title WCT": "",
-  });
-});
-
-test("Title WCT menentukan isi kolom GAP CO dan status CO", () => {
-  const wctTitleRows = [
-    { Title: "6281234567890123 - Outbound - WCT", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890124 - Attempt - WCT", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890125 - outbound - wct", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890126 - Outboun - WCT", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890127 - Attemp - WCT", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890128 - Inbound - WCT", "Case Type": "Interaction Ticket" },
-    { Title: "6281234567890129 - Outbound - WCT", "Case Type": "Request" },
+      Title: "6281234567890123 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "Complaint FBB->Data Connection->IF Connect to Internet Failed",
+    },
   ];
-  const wctIndex = buildWCTIndex(wctTitleRows);
-  const evaluate = (id) =>
-    evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: id }, {}, wctIndex);
+  const wctIndex = buildWCTIndex(rows);
 
-  assert.deepEqual(evaluate("6281234567890123"), {
-    Result: "Done CO",
-    Keterangan: "OK",
-    "GAP CO": "Outbound",
-    "Title WCT": "6281234567890123 - Outbound - WCT",
-  });
-  assert.deepEqual(evaluate("6281234567890124"), {
-    Result: "Done CO",
-    Keterangan: "OK",
-    "GAP CO": "Attempt",
-    "Title WCT": "6281234567890124 - Attempt - WCT",
-  });
-  // Pencocokan tidak membedakan huruf besar/kecil.
-  assert.deepEqual(evaluate("6281234567890125"), {
-    Result: "Done CO",
-    Keterangan: "OK",
-    "GAP CO": "Outbound",
-    "Title WCT": "6281234567890125 - outbound - wct",
-  });
-
-  // Typo satu huruf tetap tidak valid -> Belum CO / Inbound.
-  for (const [id, title] of [
-    ["6281234567890126", "6281234567890126 - Outboun - WCT"],
-    ["6281234567890127", "6281234567890127 - Attemp - WCT"],
-    ["6281234567890128", "6281234567890128 - Inbound - WCT"],
-  ]) {
-    assert.deepEqual(evaluate(id), {
-      Result: "Belum CO",
-      Keterangan: "Title WCT tidak mengandung Outbound/Attempt",
-      "GAP CO": "Inbound",
-      "Title WCT": title,
-    });
-  }
-
-  // Case Type tidak sesuai: Result CO Tidak Sesuai, GAP CO tetap dari Title.
-  assert.deepEqual(evaluate("6281234567890129"), {
-    Result: "CO Tidak Sesuai",
-    Keterangan: "Case Type bukan Interaction Ticket",
-    "GAP CO": "Outbound",
-    "Title WCT": "6281234567890129 - Outbound - WCT",
-  });
-
-  // BIASA mengisi kolom GAP CO dari Direction file SC.
   assert.deepEqual(
-    evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C100" }, buildSCIndex(scRows), wctIndex),
-    { Result: "Done CO", Keterangan: "OK", "GAP CO": "Outbound", "Title WCT": "" }
-  );
-  assert.deepEqual(
-    evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C101" }, buildSCIndex(scRows), wctIndex),
+    evaluateRow(
+      {
+        "KATEGORI DATA": "WCT",
+        CASE_ID: "6281234567890123",
+        "ID 1": "Complaint FBB Data Connection IF Connect to Internet Failed",
+      },
+      {},
+      wctIndex
+    ),
     {
-      Result: "Belum CO",
-      Keterangan: "Direction tidak memuat Outbound/Attempt",
-      "GAP CO": "Inbound",
-      "Title WCT": "",
+      [GAP_CO_KEY]: "Done CO",
+      [GAP_STATUS_KEY]: "Done CO",
+      Keterangan: "OK",
+      [WCT_TITLE_KEY]: "6281234567890123 - Outbound - WCT",
     }
   );
 
-  assert.equal(titleGapCo("6281234567890123 - Outbound"), "Outbound");
+  // ID 1 berbeda -> CO Tidak Sesuai + Result GAP CO Inbound.
+  assert.deepEqual(
+    evaluateRow(
+      {
+        "KATEGORI DATA": "WCT",
+        CASE_ID: "6281234567890123",
+        "ID 1": "Complaint FBB Data Connection Specific Website",
+      },
+      {},
+      wctIndex
+    ),
+    {
+      [GAP_CO_KEY]: "Inbound",
+      [GAP_STATUS_KEY]: "CO Tidak Sesuai",
+      Keterangan: "Reason ID berbeda",
+      [WCT_TITLE_KEY]: "6281234567890123 - Outbound - WCT",
+    }
+  );
+
+  // Beberapa baris WCT untuk satu Case ID: satu cocok sudah cukup untuk Done CO.
+  const multi = buildWCTIndex([
+    {
+      Title: "6281234567890123 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "CS-LAIN",
+    },
+    {
+      Title: "6281234567890123 - Attempt - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "Complaint FBB->Data Connection->IF Connect to Internet Failed",
+    },
+  ]);
+  assert.equal(
+    evaluateRow(
+      {
+        "KATEGORI DATA": "WCT",
+        CASE_ID: "6281234567890123",
+        "ID 1": "Complaint FBB Data Connection IF Connect to Internet Failed",
+      },
+      {},
+      multi
+    )[GAP_CO_KEY],
+    "Done CO"
+  );
 });
 
-test("WCT Interaction Ticket dengan Workflow OCR tidak masuk hasil", () => {
+test("WCT: validasi berurutan Case Type lalu Title, typo jadi CO Tidak Sesuai", () => {
+  const rows = [
+    {
+      Title: "6281234567890130 - Attemot - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "CS-X",
+    },
+    {
+      Title: "6281234567890131 - Outbound - WCT",
+      "Case Type": "Case Ticket",
+      "Case Service Type": "CS-Y",
+    },
+    {
+      Title: "6281234567890132 - Inbound - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "CS-Z",
+    },
+    {
+      Title: "6281234567890123 - Outbound - WCT",
+      "Case Type": "Interaction Ticket",
+      "Case Service Type": "CS-PAKET",
+    },
+  ];
+  const wctIndex = buildWCTIndex(rows);
+  const evaluate = (row) => evaluateRow(row, {}, wctIndex);
+
+  // Typo Outbound/Attempt: sebelumnya Belum CO, sekarang CO Tidak Sesuai + Inbound.
+  assert.deepEqual(evaluate({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567890130" }), {
+    [GAP_CO_KEY]: "Inbound",
+    [GAP_STATUS_KEY]: "CO Tidak Sesuai",
+    Keterangan: "Title WCT tidak mengandung Outbound/Attempt",
+    [WCT_TITLE_KEY]: "6281234567890130 - Attemot - WCT",
+  });
+
+  assert.deepEqual(evaluate({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567890131" }), {
+    [GAP_CO_KEY]: "Inbound",
+    [GAP_STATUS_KEY]: "CO Tidak Sesuai",
+    Keterangan: "Case Type bukan Interaction Ticket",
+    [WCT_TITLE_KEY]: "6281234567890131 - Outbound - WCT",
+  });
+
+  assert.deepEqual(
+    evaluate({
+      "KATEGORI DATA": "WCT",
+      CASE_ID: "6281234567890132",
+      "ID 1": "CS-Z",
+    }),
+    {
+      [GAP_CO_KEY]: "Inbound",
+      [GAP_STATUS_KEY]: "CO Tidak Sesuai",
+      Keterangan: "Title WCT tidak mengandung Outbound/Attempt",
+      [WCT_TITLE_KEY]: "6281234567890132 - Inbound - WCT",
+    }
+  );
+
+  // Case ID tidak ditemukan -> Belum CO + Result GAP CO Belum CO.
+  assert.deepEqual(evaluate({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567899999" }), {
+    [GAP_CO_KEY]: "Belum CO",
+    [GAP_STATUS_KEY]: "Belum CO",
+    Keterangan: "Case ID tidak ditemukan",
+    [WCT_TITLE_KEY]: "",
+  });
+
+  // Tanpa ID 1 / REASON ID, pengecekan service type dilewati (format lama).
+  assert.equal(
+    evaluate({ "KATEGORI DATA": "WCT", CASE_ID: "6281234567890123" })[GAP_STATUS_KEY],
+    "Done CO"
+  );
+});
+
+test("baris WCT ber-Workflow OCR tetap divalidasi di GAP CO", () => {
+  // Catatan: menu Ownership tetap membuang Interaction Ticket ber-Workflow OCR.
+  // GAP CO mengikuti alur validasi Case ID / ID 1 / Case Type / Title saja.
   const rows = [
     {
       Title: "6281234567800001 - Outbound - WCT",
@@ -360,83 +325,89 @@ test("WCT Interaction Ticket dengan Workflow OCR tidak masuk hasil", () => {
       "Case Type": "Interaction Ticket",
       WorkFlow: "XLSatu_Case_NONOCR_OWS",
     },
-    {
-      Title: "6281234567800003 - Outbound - WCT",
-      "Case Type": "Interaction Ticket",
-      WorkFlow: "XLSatu_Case_NONOCR_NONOWS_NONFOLLOW",
-    },
-    {
-      Title: "6281234567800004 - Outbound - WCT",
-      "Case Type": "Interaction Ticket",
-      WorkFlow: "",
-    },
-    {
-      Title: "6281234567800005 - Outbound - WCT",
-      "Case Type": "Case Ticket",
-      WorkFlow: "XLSatu_Case_OCR",
-    },
-    {
-      Title: "6281234567800006 - Outbound - WCT",
-      "Case Type": "Interaction Ticket",
-      Workflow: "xlsatu_case_ocr",
-    },
   ];
   const wctIndex = buildWCTIndex(rows);
-  const evaluate = (id) => evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: id }, {}, wctIndex);
 
-  // Workflow OCR -> baris dibuang dari hasil, bukan Belum CO.
-  assert.equal(evaluate("6281234567800001"), null);
-
-  // NOCR (NONOCR) tetap dihitung sebagai Done CO.
-  for (const id of ["6281234567800002", "6281234567800003"]) {
-    assert.deepEqual(evaluate(id), {
-      Result: "Done CO",
+  for (const id of ["6281234567800001", "6281234567800002"]) {
+    assert.deepEqual(evaluateRow({ "KATEGORI DATA": "WCT", CASE_ID: id }, {}, wctIndex), {
+      [GAP_CO_KEY]: "Done CO",
+      [GAP_STATUS_KEY]: "Done CO",
       Keterangan: "OK",
-      "GAP CO": "Outbound",
-      "Title WCT": `${id} - Outbound - WCT`,
+      [WCT_TITLE_KEY]: `${id} - Outbound - WCT`,
     });
   }
 
-  // Tanpa Workflow, aturan lama tetap berlaku.
-  assert.equal(evaluate("6281234567800004").Result, "Done CO");
-
-  // Case Type bukan Interaction Ticket tidak terpengaruh aturan Workflow.
-  assert.deepEqual(evaluate("6281234567800005"), {
-    Result: "CO Tidak Sesuai",
-    Keterangan: "Case Type bukan Interaction Ticket",
-    "GAP CO": "Outbound",
-    "Title WCT": "6281234567800005 - Outbound - WCT",
+  const finalData = processGapRows({
+    gapRows: [
+      { "KATEGORI DATA": "BIASA", CASE_ID: "C100" },
+      { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800001" },
+      { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800002" },
+    ],
+    scRows,
+    wctRows: rows,
   });
-
-  // Nama kolom Workflow dan huruf besar/kecil tidak berpengaruh.
-  assert.equal(evaluate("6281234567800006"), null);
-
-  // processGapRows membuang baris OCR dari hasil dan dari export.
-  const gapRowsWithOcr = [
-    { "KATEGORI DATA": "BIASA", CASE_ID: "C100" },
-    { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800001" },
-    { "KATEGORI DATA": "WCT", CASE_ID: "6281234567800002" },
-  ];
-  const finalData = processGapRows({ gapRows: gapRowsWithOcr, scRows, wctRows: rows });
   assert.deepEqual(
     finalData.map((item) => item.CASE_ID),
-    ["C100", "6281234567800002"]
+    ["C100", "6281234567800001", "6281234567800002"]
   );
-  assert.equal(
-    finalData.some((item) => String(item.Keterangan).includes("OCR")),
-    false,
-    "baris OCR masih ada di hasil"
+  assert.deepEqual(summarizeGapResult(finalData), { total: 3, done: 3, belum: 0, tidak: 0 });
+});
+
+test("BIASA memakai Direction SC dan REASON ID lama", () => {
+  const scIndex = buildSCIndex(scRows);
+  const wctIndex = buildWCTIndex(wctRows);
+
+  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C100" }, scIndex, wctIndex), {
+    [GAP_CO_KEY]: "Done CO",
+    [GAP_STATUS_KEY]: "Done CO",
+    Keterangan: "OK",
+    [WCT_TITLE_KEY]: "",
+  });
+
+  // Direction Inbound: acuan ketemu tetapi tanpa Outbound/Attempt -> Belum CO.
+  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C101" }, scIndex, wctIndex), {
+    [GAP_CO_KEY]: "Inbound",
+    [GAP_STATUS_KEY]: "Belum CO",
+    Keterangan: "Direction tidak memuat Outbound/Attempt",
+    [WCT_TITLE_KEY]: "",
+  });
+
+  assert.deepEqual(evaluateRow({ "KATEGORI DATA": "BIASA", CASE_ID: "C999" }, scIndex, wctIndex), {
+    [GAP_CO_KEY]: "Belum CO",
+    [GAP_STATUS_KEY]: "Belum CO",
+    Keterangan: "Case ID tidak ditemukan",
+    [WCT_TITLE_KEY]: "",
+  });
+
+  // REASON ID lama tetap dibandingkan bila kolomnya ada.
+  assert.deepEqual(
+    evaluateRow({ "REASON ID": "R-TAGIHAN", CASE_ID: "C101" }, scIndex, wctIndex),
+    {
+      [GAP_CO_KEY]: "Inbound",
+      [GAP_STATUS_KEY]: "Belum CO",
+      Keterangan: "Direction tidak memuat Outbound/Attempt",
+      [WCT_TITLE_KEY]: "",
+    }
   );
-  assert.deepEqual(summarizeGapResult(finalData), { total: 2, done: 2, belum: 0, tidak: 0 });
+  assert.deepEqual(
+    evaluateRow({ "REASON ID": "R-TAGIHAN", CASE_ID: "C102" }, scIndex, wctIndex),
+    {
+      [GAP_CO_KEY]: "Inbound",
+      [GAP_STATUS_KEY]: "CO Tidak Sesuai",
+      Keterangan: "Reason ID berbeda",
+      [WCT_TITLE_KEY]: "",
+    }
+  );
 
-  const book = XLSX.read(Buffer.from(buildGapExportFile(finalData)), { type: "buffer" });
-  const sheetRows = XLSX.utils.sheet_to_json(book.Sheets.Hasil, { header: 1, defval: "" });
-  assert.equal(sheetRows.length, 3, "export masih memuat baris OCR");
+  // Format Case ID tak dikenali tetap jatuh ke Belum CO.
+  assert.deepEqual(evaluateRow({ CASE_ID: "ABC" }, scIndex, wctIndex), {
+    [GAP_CO_KEY]: "Belum CO",
+    [GAP_STATUS_KEY]: "Belum CO",
+    Keterangan: "Format Case ID tidak dikenali",
+    [WCT_TITLE_KEY]: "",
+  });
 
-  assert.equal(workflowHasOcr("XLSatu_Case_OCR"), true);
-  assert.equal(workflowHasOcr("XLSatu_Case_NONOCR_OWS"), false);
-  assert.equal(workflowHasOcr("XLSatu_Case_NONOCR_NONOWS_NONFOLLOW"), false);
-  assert.equal(workflowHasOcr(""), false);
+  assert.equal(titleGapCo("6281234567890123 - Outbound"), "Outbound");
 });
 
 test("kolom __EMPTY dari SheetJS dibuang dari tampilan dan export", () => {
@@ -455,7 +426,7 @@ test("kolom __EMPTY dari SheetJS dibuang dari tampilan dan export", () => {
     WCT_TITLE_KEY,
     ...GAP_RESULT_KEYS,
   ]);
-  assert.equal(finalData[1]["GAP CO"], "Outbound");
+  assert.equal(finalData[1][GAP_CO_KEY], "Done CO");
 
   const book = XLSX.read(Buffer.from(buildGapExportFile(finalData)), { type: "buffer" });
   const header = XLSX.utils
@@ -475,7 +446,7 @@ test("kolom __EMPTY dari SheetJS dibuang dari tampilan dan export", () => {
   );
 });
 
-test("processGapRows keeps GAP data as-is and appends Result + Keterangan", () => {
+test("processGapRows keeps GAP data as-is and appends Result GAP CO + Status", () => {
   const result = processGapRows({ gapRows, scRows, wctRows });
 
   assert.equal(result.length, gapRows.length);
@@ -487,7 +458,8 @@ test("processGapRows keeps GAP data as-is and appends Result + Keterangan", () =
   ]);
   assert.equal(result[0]["KATEGORI DATA"], "BIASA");
   assert.equal(result[0].CASE_ID, "C100");
-  assert.equal(result[0].Result, "Done CO");
+  assert.equal(result[0][GAP_CO_KEY], "Done CO");
+  assert.equal(result[0][GAP_STATUS_KEY], "Done CO");
 
   assert.deepEqual(summarizeGapResult(result), {
     total: 14,
@@ -522,7 +494,7 @@ test("GAP CO export keeps the data columns and adds the requested formatting", (
   assert.match(sheetXml, /<pane[^>]*state="frozen"/, "header row is not frozen");
   assert.match(sheetXml, /<autoFilter /);
 
-  // Kontrak data: kolom GAP apa adanya lalu Result + Keterangan.
+  // Kontrak data: kolom GAP apa adanya lalu Result GAP CO + Status + Keterangan.
   const book = XLSX.read(Buffer.from(bytes), { type: "buffer" });
   assert.deepEqual(book.SheetNames, ["Hasil"]);
 
@@ -531,6 +503,9 @@ test("GAP CO export keeps the data columns and adds the requested formatting", (
     .sheet_to_json(sheet, { header: 1, raw: true })[0]
     .map(String);
   assert.deepEqual(header, ["KATEGORI DATA", "CASE_ID", WCT_TITLE_KEY, ...GAP_RESULT_KEYS]);
+  // Result GAP CO = kolom paling kanan.
+  assert.deepEqual(header.slice(-3), [GAP_STATUS_KEY, "Keterangan", GAP_CO_KEY]);
+  assert.equal(header[header.length - 1], GAP_CO_KEY);
 
   // Title WCT tampil tepat di sebelah CASE_ID dan hanya terisi untuk baris WCT.
   assert.equal(sheet.C2.v, "");
@@ -540,11 +515,29 @@ test("GAP CO export keeps the data columns and adds the requested formatting", (
   assert.equal(sheet.B2.t, "s");
   assert.equal(sheet.B2.v, "C100");
 
-  // Kolom GAP CO ada di sebelah Keterangan dan terisi untuk semua baris.
-  assert.deepEqual(header.slice(-3), ["Result", "Keterangan", GAP_CO_KEY]);
-  assert.equal(sheet.F2.v, "Outbound");
+  // Status + Keterangan, lalu Result GAP CO di kolom terakhir.
+  assert.equal(sheet.D2.v, "Done CO"); // BIASA C100
+  assert.equal(sheet.E2.v, "OK");
+  assert.equal(sheet.F2.v, "Done CO");
+  assert.equal(sheet.D3.v, "Belum CO"); // BIASA C101
+  assert.equal(sheet.E3.v, "Direction tidak memuat Outbound/Attempt");
   assert.equal(sheet.F3.v, "Inbound");
-  assert.equal(sheet.F6.v, "Outbound");
+  assert.equal(sheet.D4.v, "Done CO"); // BIASA C102
+  assert.equal(sheet.F4.v, "Done CO");
+  assert.equal(sheet.D5.v, "Belum CO"); // BIASA C999 tidak ditemukan
+  assert.equal(sheet.F5.v, "Belum CO");
+  assert.equal(sheet.D6.v, "Done CO"); // WCT 6281234567890123
+  assert.equal(sheet.F6.v, "Done CO");
+  assert.equal(sheet.D7.v, "CO Tidak Sesuai"); // WCT 6281234567890124
+  assert.equal(sheet.F7.v, "Inbound");
+  assert.equal(sheet.D8.v, "Belum CO"); // WCT 6281234567899999
+  assert.equal(sheet.F8.v, "Belum CO");
+
+  // Kolom Result GAP CO: latar kuning + teks hijau/oranye/merah.
+  assert.match(stylesXml, /FFEB9C/i, "latar kuning kolom Result GAP CO hilang");
+  assert.match(stylesXml, /15803D/i, "teks hijau Done CO hilang");
+  assert.match(stylesXml, /C2410C/i, "teks oranye Inbound hilang");
+  assert.match(stylesXml, /B91C1C/i, "teks merah Belum CO hilang");
 
   assert.equal(GAP_EXPORT_FILENAME, "Hasil_Proses_GAP_CO.xlsx");
 });

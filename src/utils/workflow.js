@@ -1,7 +1,8 @@
 /**
- * Aturan Workflow (kolom W) file WCT, dipakai bersama oleh menu Ownership
- * (penarikan CO) dan menu GAP CO supaya keduanya membuang baris yang sama:
+ * Aturan Workflow (kolom W) file WCT untuk menu Ownership (penarikan CO):
  * Case Type "Interaction Ticket" dengan Workflow OCR memang bukan CO.
+ * Menu GAP CO tidak memakai aturan ini - barisnya divalidasi lewat Case ID,
+ * ID 1, Case Type, dan Title (lihat src/utils/gapco.js).
  */
 
 const CASE_TYPE_HEADERS = ["Case Type", "Case Type Name"];

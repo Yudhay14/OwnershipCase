@@ -496,7 +496,7 @@ const gapRowsText = (await page.locator("table tbody tr").allInnerTexts()).join(
 check("GAP table shows a Done CO row", gapRowsText.includes("Done CO"));
 check("GAP table shows a Belum CO row", gapRowsText.includes("Belum CO"));
 check("GAP table keeps the CASE_ID text", gapRowsText.includes("6281234567890123"));
-check("GAP table shows the GAP CO value", gapRowsText.includes("Outbound"));
+check("GAP table shows the Done CO badge", gapRowsText.includes("Done CO"));
 check(
   "GAP table shows the WCT Title",
   gapRowsText.includes("6281234567890123 - Outbound - WCT")
@@ -519,8 +519,8 @@ const gapHeader = XLSX.utils
   .sheet_to_json(gapBook.Sheets[gapBook.SheetNames[0]], { header: 1, raw: true })[0]
   .map(String);
 check(
-  "GAP export appends Result, Keterangan and GAP CO",
-  gapHeader.slice(-3).join("|") === "Result|Keterangan|GAP CO",
+  "GAP export ends with Status, Keterangan and Result GAP CO",
+  gapHeader.slice(-3).join("|") === "Status|Keterangan|Result GAP CO",
   gapHeader.join("|")
 );
 check(
@@ -545,22 +545,24 @@ check(
   `${String(gapWctRow && gapWctRow["Title WCT"])} / ${String(gapBiasaRow && gapBiasaRow["Title WCT"])}`
 );
 check(
-  "GAP CO column shows Outbound for the WCT row",
-  Boolean(gapWctRow) && gapWctRow["GAP CO"] === "Outbound",
-  String(gapWctRow && gapWctRow["GAP CO"])
+  "Result GAP CO shows Done CO for the WCT row",
+  Boolean(gapWctRow) &&
+    gapWctRow["Result GAP CO"] === "Done CO" &&
+    gapWctRow.Status === "Done CO",
+  `${gapWctRow && gapWctRow["Result GAP CO"]} / ${gapWctRow && gapWctRow.Status}`
 );
 check(
-  "GAP CO column shows Outbound for the BIASA Done CO row",
-  Boolean(gapBiasaRow) && gapBiasaRow["GAP CO"] === "Outbound",
-  String(gapBiasaRow && gapBiasaRow["GAP CO"])
+  "Result GAP CO shows Done CO for the BIASA Done CO row",
+  Boolean(gapBiasaRow) && gapBiasaRow["Result GAP CO"] === "Done CO",
+  String(gapBiasaRow && gapBiasaRow["Result GAP CO"])
 );
 const gapBiasaInbound = gapData.find((row) => String(row.CASE_ID) === "C101");
 check(
-  "GAP CO column shows Inbound for the BIASA Belum CO row",
+  "Result GAP CO shows Inbound for the BIASA Belum CO row",
   Boolean(gapBiasaInbound) &&
-    gapBiasaInbound["GAP CO"] === "Inbound" &&
-    gapBiasaInbound.Result === "Belum CO",
-  `${gapBiasaInbound && gapBiasaInbound["GAP CO"]} / ${gapBiasaInbound && gapBiasaInbound.Result}`
+    gapBiasaInbound["Result GAP CO"] === "Inbound" &&
+    gapBiasaInbound.Status === "Belum CO",
+  `${gapBiasaInbound && gapBiasaInbound["Result GAP CO"]} / ${gapBiasaInbound && gapBiasaInbound.Status}`
 );
 const gapArchive = unzipSync(new Uint8Array(readFileSync(gapSaved)));
 check(

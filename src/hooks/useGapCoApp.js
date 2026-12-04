@@ -3,7 +3,6 @@ import {
   readSheetRows,
   processGapRows,
   summarizeGapResult,
-  usesNewGapFormat,
   exportGapExcel,
 } from "../utils/gapco.js";
 
@@ -34,7 +33,6 @@ export function useGapCoApp({ pushToast }) {
   const [finalData, setFinalData] = useState([]);
   const [hasProcessed, setHasProcessed] = useState(false);
   const [counts, setCounts] = useState({ total: 0, done: 0, belum: 0, tidak: 0 });
-  const [usesNewFormat, setUsesNewFormat] = useState(true);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [processStage, setProcessStage] = useState(PROCESS_STAGES[0]);
@@ -118,7 +116,6 @@ export function useGapCoApp({ pushToast }) {
 
       setFinalData(result);
       setCounts(summarizeGapResult(result));
-      setUsesNewFormat(usesNewGapFormat(gapRowsRef.current));
       setHasProcessed(true);
       pushToast("success", `${result.length} data GAP berhasil diproses.`);
     } catch (err) {
@@ -146,7 +143,6 @@ export function useGapCoApp({ pushToast }) {
     finalData,
     hasProcessed,
     counts,
-    usesNewFormat,
     isProcessing,
     processStage,
     canProcess,

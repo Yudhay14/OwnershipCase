@@ -22,6 +22,7 @@ const VARIANTS = {
 
   // hasil validasi GAP CO
   done: "bg-success-50 text-success-700 border-success-200",
+  inbound: "bg-orange-50 text-orange-700 border-orange-200",
   belum: "bg-amber-50 text-amber-700 border-amber-200",
   tidak: "bg-red-50 text-red-700 border-red-200",
 

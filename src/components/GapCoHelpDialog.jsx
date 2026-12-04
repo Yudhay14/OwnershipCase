@@ -20,7 +20,7 @@ const STEPS = [
   {
     icon: Play,
     title: 'Klik "1. Proses Data"',
-    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Title WCT (di sebelah CASE_ID), Result, Keterangan, dan GAP CO. Data GAP ditampilkan apa adanya.",
+    text: "Setiap baris GAP dicocokkan dengan SC/WCT, lalu diberi kolom Title WCT (di sebelah CASE_ID), Status, Keterangan, dan Result GAP CO di kolom paling kanan. Data GAP ditampilkan apa adanya.",
   },
   {
     icon: Download,
@@ -30,19 +30,20 @@ const STEPS = [
 ];
 
 const RULES = [
-  "BIASA: Case ID dicocokkan dengan Title file SC; Direction wajib memuat Outbound/Attempt agar Done CO. Bila tidak ada, baris terbaca Belum CO dengan GAP CO Inbound.",
-  "WCT: Case ID 16 digit dicocokkan dengan Title file WCT; Case Type harus Interaction Ticket agar Done CO.",
-  "WCT: Title (kolom F) file WCT wajib memuat kata Outbound atau Attempt. Hasilnya ditulis di kolom GAP CO: Outbound / Attempt untuk Done CO, Inbound untuk Belum CO (termasuk typo).",
-  "WCT: Baris ber-Case Type Interaction Ticket juga dicek kolom Workflow (W). Workflow yang memuat OCR (mis. XLSatu_Case_OCR) dibuang dari hasil karena memang bukan CO; Workflow bertanda NOCR (mis. XLSatu_Case_NONOCR_OWS) tetap dihitung.",
-  "Tanpa REASON ID, validasi memakai kecocokan Case ID dan Direction / Case Type.",
-  "Jika Case ID tidak ditemukan, baris dianggap Belum CO.",
-  "Jika Case ID ditemukan tetapi Direction / Case Type tidak sesuai, baris menjadi CO Tidak Sesuai.",
+  "BIASA: Case ID dicocokkan dengan Title file SC; Direction wajib memuat Outbound/Attempt agar Done CO. Bila tidak ada, baris terbaca Belum CO dengan Result GAP CO Inbound.",
+  "WCT: CASE_ID dicocokkan dengan Title (kolom F) file WCT.",
+  "WCT: ID 1 (kolom J file export) dibandingkan dengan Case Service Type (kolom D file WCT). Pemisah -> di file WCT dan spasi di file export dianggap sama.",
+  "WCT: Case Type harus Interaction Ticket, lalu Title WCT wajib memuat Outbound atau Attempt.",
+  "Lolos semua validasi -> Done CO (hijau). Case ID ditemukan tetapi ID 1 berbeda, Case Type salah, atau Title typo -> CO Tidak Sesuai dengan Result GAP CO Inbound (oranye).",
+  "Case ID tidak ditemukan di file WCT -> Belum CO dengan Result GAP CO Belum CO.",
+  "Format lama yang masih punya kolom REASON ID tetap membandingkan Reason ID.",
 ];
 
 const LEGEND = [
   { tone: "bg-success-50 text-success-700 border-success-200", label: "Done CO" },
+  { tone: "bg-orange-50 text-orange-700 border-orange-200", label: "Inbound (CO Tidak Sesuai)" },
   { tone: "bg-amber-50 text-amber-700 border-amber-200", label: "Belum CO" },
-  { tone: "bg-red-50 text-red-700 border-red-200", label: "CO Tidak Sesuai" },
+  { tone: "bg-red-50 text-red-700 border-red-200", label: "CO Tidak Sesuai (Status)" },
 ];
 
 export default function GapCoHelpDialog({ open, onClose }) {
