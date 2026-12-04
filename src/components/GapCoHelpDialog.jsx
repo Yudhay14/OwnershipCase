@@ -41,9 +41,9 @@ const RULES = [
 
 const LEGEND = [
   { tone: "bg-success-50 text-success-700 border-success-200", label: "Done CO" },
-  { tone: "bg-orange-50 text-orange-700 border-orange-200", label: "Inbound (CO Tidak Sesuai)" },
-  { tone: "bg-amber-50 text-amber-700 border-amber-200", label: "Belum CO" },
-  { tone: "bg-red-50 text-red-700 border-red-200", label: "CO Tidak Sesuai (Status)" },
+  { tone: "bg-warning-50 text-warning-700 border-warning-200", label: "Inbound (CO Tidak Sesuai)" },
+  { tone: "bg-warning-50 text-warning-700 border-warning-200", label: "Belum CO" },
+  { tone: "bg-danger-50 text-danger-700 border-danger-200", label: "CO Tidak Sesuai (Status)" },
 ];
 
 export default function GapCoHelpDialog({ open, onClose }) {
@@ -77,14 +77,14 @@ export default function GapCoHelpDialog({ open, onClose }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.99 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="relative my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-[0_18px_50px_rgba(16,24,40,0.22)]"
+            className="relative my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-line bg-white shadow-[0_12px_36px_rgba(16,24,40,0.12)]"
           >
-            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-3">
+            <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
               <div>
-                <h2 id="gapco-help-title" className="text-[13px] font-bold text-slate-800">
+                <h2 id="gapco-help-title" className="text-[13px] font-semibold text-ink">
                   Cara Penggunaan
                 </h2>
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-[11px] text-muted">
                   GAP CO - CO Validation &amp; Gap Matching
                 </p>
               </div>
@@ -108,12 +108,12 @@ export default function GapCoHelpDialog({ open, onClose }) {
                   const Icon = step.icon;
                   return (
                     <li key={step.title} className="flex items-start gap-3">
-                      <span className="tnum mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[10px] font-bold text-slate-500">
+                      <span className="tnum mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-line bg-slate-50 text-[10px] font-bold text-slate-500">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-800">
-                          <Icon size={12.5} className="shrink-0 text-steel-600" />
+                          <Icon size={12.5} className="shrink-0 text-brand-600" />
                           {step.title}
                         </p>
                         <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
@@ -125,7 +125,7 @@ export default function GapCoHelpDialog({ open, onClose }) {
                 })}
               </ol>
 
-              <div className="mt-5 rounded border border-slate-200 bg-slate-50 px-3 py-3">
+              <div className="mt-5 rounded border border-line bg-slate-50 px-3 py-3">
                 <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.09em] text-slate-500">
                   <Info size={12} className="text-slate-400" />
                   Aturan validasi
@@ -155,11 +155,11 @@ export default function GapCoHelpDialog({ open, onClose }) {
               </div>
             </div>
 
-            <footer className="flex items-center justify-end border-t border-slate-200 bg-slate-50 px-4 py-3">
+            <footer className="flex items-center justify-end border-t border-line bg-slate-50 px-4 py-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="focus-ring rounded bg-brand-600 px-3.5 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-white transition-all hover:-translate-y-px hover:bg-brand-700 active:translate-y-0"
+                className="focus-ring rounded-md bg-brand-600 px-3.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-brand-700"
               >
                 Mengerti
               </button>

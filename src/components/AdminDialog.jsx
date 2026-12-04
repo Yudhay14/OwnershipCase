@@ -46,20 +46,20 @@ import { DEFAULT_SITE, SITE_LABELS } from "../utils/sites.js";
  */
 
 const INPUT =
-  "focus-ring w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-[12.5px] text-ink transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-400";
+  "focus-ring w-full rounded-md border border-line bg-white px-2.5 py-2 text-[12.5px] text-ink transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-400";
 
 const LABEL = "mb-1 block text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-500";
 
 const PRIMARY_BTN =
-  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-2 text-[11.5px] font-bold uppercase tracking-[0.05em] text-white transition-all hover:-translate-y-px hover:bg-brand-700 active:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:hover:translate-y-0";
+  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3.5 py-2 text-[11.5px] font-bold uppercase tracking-[0.05em] text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400";
 
 const OUTLINE_BTN =
-  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300";
+  "focus-ring inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-white px-3 py-2 text-[11px] font-bold uppercase tracking-[0.05em] text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-300";
 
 const STATUS_TONE = {
   success: "text-success-600",
-  danger: "text-red-600",
-  warning: "text-amber-600",
+  danger: "text-danger-600",
+  warning: "text-warning-600",
 };
 
 export default function AdminDialog({ open, onClose }) {
@@ -326,13 +326,13 @@ export default function AdminDialog({ open, onClose }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.99 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={`relative my-auto flex max-h-[92vh] w-full flex-col overflow-hidden rounded-md border border-slate-200 bg-white shadow-[0_18px_50px_rgba(16,24,40,0.22)] ${
+            className={`relative my-auto flex max-h-[92vh] w-full flex-col overflow-hidden rounded-md border border-line bg-white shadow-[0_12px_36px_rgba(16,24,40,0.12)] ${
               authed ? "max-w-4xl" : "max-w-sm"
             }`}
           >
             {authed ? (
               <>
-                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-3">
+                <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-600 text-white">
                       <ShieldCheck size={15} />
@@ -358,7 +358,7 @@ export default function AdminDialog({ open, onClose }) {
                 </header>
 
                 {/* Pilih site */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/60 px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-slate-50/60 px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <span className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-slate-500">
                       Site
@@ -372,7 +372,7 @@ export default function AdminDialog({ open, onClose }) {
                 </div>
 
                 {/* Kategori */}
-                <div className="flex items-center gap-1 border-b border-slate-200 px-4 pt-2.5">
+                <div className="flex items-center gap-1 border-b border-line px-4 pt-2.5">
                   {[AGENT_LISTS.REGULAR, AGENT_LISTS.SUPPORT].map((id) => {
                     const isActive = tab === id;
                     const count =
@@ -468,7 +468,7 @@ export default function AdminDialog({ open, onClose }) {
 
                   {/* Preview import */}
                   {importState ? (
-                    <div className="mt-3 rounded-md border border-steel-200 bg-steel-50/60 p-3">
+                    <div className="mt-3 rounded-md border border-brand-200 bg-brand-50/60 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="truncate text-[11.5px] font-bold text-slate-700">
                           Preview import: {importState.fileName}
@@ -489,7 +489,7 @@ export default function AdminDialog({ open, onClose }) {
 
                       {importState.preview.invalidCount > 0 ||
                       readiness.duplicateCount > 0 ? (
-                        <p className="mt-1.5 text-[10.5px] font-medium text-amber-700">
+                        <p className="mt-1.5 text-[10.5px] font-medium text-warning-700">
                           {importState.preview.invalidCount > 0
                             ? `${importState.preview.invalidCount} baris tanpa nama/status valid ditandai merah dan tidak ikut diimpor. `
                             : ""}
@@ -505,7 +505,7 @@ export default function AdminDialog({ open, onClose }) {
                       readiness.importableCount === 0 ? (
                         <p
                           id="admin-import-empty"
-                          className="mt-2 rounded border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800"
+                          className="mt-2 rounded border border-warning-200 bg-warning-50 px-2.5 py-1.5 text-[11px] font-medium text-warning-700"
                         >
                           Tidak ada agent baru di file ini — semuanya sudah ada di master site.
                           Pilih “Ganti seluruh master site ini” bila ingin memakai data file
@@ -515,7 +515,7 @@ export default function AdminDialog({ open, onClose }) {
 
                       <div className="sd-scroll mt-2 max-h-[160px] overflow-y-auto rounded border border-line bg-white">
                         <table className="w-full border-collapse text-left text-[11px]">
-                          <thead className="sticky top-0 bg-[#E7EDF4] text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#1F4E79]">
+                          <thead className="sticky top-0 bg-brand-50 text-[9.5px] font-bold uppercase tracking-[0.05em] text-brand-700">
                             <tr>
                               <th className="px-2 py-1.5">Baris</th>
                               <th className="px-2 py-1.5">Agent</th>
@@ -530,7 +530,7 @@ export default function AdminDialog({ open, onClose }) {
                                 key={row.rowNumber}
                                 className={`border-t border-line/70 ${
                                   row.error
-                                    ? "bg-red-50/60"
+                                    ? "bg-danger-50/60"
                                     : row.duplicate
                                       ? importMode === IMPORT_MODES.REPLACE
                                         ? "bg-amber-50/60"
@@ -548,9 +548,9 @@ export default function AdminDialog({ open, onClose }) {
                                 </td>
                                 <td className="px-2 py-1.5">
                                   {row.error ? (
-                                    <span className="font-medium text-red-600">{row.reason}</span>
+                                    <span className="font-medium text-danger-600">{row.reason}</span>
                                   ) : row.duplicate ? (
-                                    <span className="font-medium text-amber-700">
+                                    <span className="font-medium text-warning-700">
                                       {importMode === IMPORT_MODES.REPLACE
                                         ? "Sudah ada — akan ditimpa data file ini"
                                         : row.reason}
@@ -680,7 +680,7 @@ export default function AdminDialog({ open, onClose }) {
                   </p>
 
                   <div className="mt-1.5 overflow-hidden rounded-md border border-line">
-                    <div className="grid grid-cols-[1fr_110px_96px] gap-2 border-b border-line bg-[#E7EDF4] px-2.5 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.05em] text-[#1F4E79]">
+                    <div className="grid grid-cols-[1fr_110px_96px] gap-2 border-b border-line bg-brand-50 px-2.5 py-1.5 text-[9.5px] font-bold uppercase tracking-[0.05em] text-brand-700">
                       <span>Agent / Chanel</span>
                       <span>Kategori</span>
                       <span className="text-right">Aksi</span>
@@ -737,7 +737,7 @@ export default function AdminDialog({ open, onClose }) {
                                   <button
                                     type="button"
                                     onClick={() => setEditing(null)}
-                                    className="focus-ring rounded border border-slate-200 px-2 py-2 text-[10px] font-bold uppercase text-slate-500 hover:bg-slate-100"
+                                    className="focus-ring rounded border border-line px-2 py-2 text-[10px] font-bold uppercase text-slate-500 hover:bg-slate-100"
                                   >
                                     Batal
                                   </button>
@@ -767,16 +767,16 @@ export default function AdminDialog({ open, onClose }) {
                             </div>
 
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <span className="rounded border border-line bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                                 {AGENT_STATUS_LABELS[tab]}
                               </span>
                               {added ? (
-                                <span className="rounded border border-steel-100 bg-steel-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-steel-700">
+                                <span className="rounded border border-brand-200 bg-brand-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-700">
                                   Baru
                                 </span>
                               ) : null}
                               {edited ? (
-                                <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-700">
+                                <span className="rounded border border-warning-200 bg-warning-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-warning-700">
                                   Diedit
                                 </span>
                               ) : null}
@@ -788,14 +788,14 @@ export default function AdminDialog({ open, onClose }) {
                                   <button
                                     type="button"
                                     onClick={() => handleDelete(key)}
-                                    className="focus-ring rounded bg-red-600 px-2 py-1 text-[10px] font-bold uppercase text-white transition-colors hover:bg-red-700"
+                                    className="focus-ring rounded bg-danger-600 px-2 py-1 text-[10px] font-bold uppercase text-white transition-colors hover:bg-danger-700"
                                   >
                                     Hapus
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setPendingDelete(null)}
-                                    className="focus-ring rounded border border-slate-200 px-2 py-1 text-[10px] font-bold uppercase text-slate-500 transition-colors hover:bg-slate-100"
+                                    className="focus-ring rounded border border-line px-2 py-1 text-[10px] font-bold uppercase text-slate-500 transition-colors hover:bg-slate-100"
                                   >
                                     Batal
                                   </button>
@@ -814,7 +814,7 @@ export default function AdminDialog({ open, onClose }) {
                                   <button
                                     type="button"
                                     onClick={() => handleDelete(key)}
-                                    className="focus-ring rounded p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600"
+                                    className="focus-ring rounded p-1.5 text-slate-300 transition-colors hover:bg-danger-50 hover:text-danger-600"
                                     aria-label={`Hapus ${agent.name}`}
                                     title="Hapus dari daftar"
                                   >
@@ -831,8 +831,8 @@ export default function AdminDialog({ open, onClose }) {
 
                   {/* Yang dihapus */}
                   {removedAgents.length > 0 ? (
-                    <div className="mt-4 rounded-md border border-amber-200 bg-amber-50/60 px-3 py-3">
-                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-amber-700">
+                    <div className="mt-4 rounded-md border border-warning-200 bg-warning-50/60 px-3 py-3">
+                      <p className="text-[10.5px] font-bold uppercase tracking-[0.06em] text-warning-700">
                         Dihapus dari {active.label} (site {SITE_LABELS[site]}) ({removedAgents.length})
                       </p>
                       <ul className="mt-2 space-y-1.5">
@@ -846,7 +846,7 @@ export default function AdminDialog({ open, onClose }) {
                               <button
                                 type="button"
                                 onClick={() => handleRestore(key)}
-                                className="focus-ring inline-flex shrink-0 items-center gap-1 rounded border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold uppercase text-amber-700 transition-colors hover:bg-amber-100"
+                                className="focus-ring inline-flex shrink-0 items-center gap-1 rounded border border-warning-200 bg-white px-2 py-1 text-[10px] font-bold uppercase text-warning-700 transition-colors hover:bg-warning-100"
                               >
                                 <Check size={11} />
                                 Pulihkan
@@ -859,7 +859,7 @@ export default function AdminDialog({ open, onClose }) {
                   ) : null}
                 </div>
 
-                <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
+                <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-subtle px-4 py-3">
                   <button
                     id="admin-reset"
                     type="button"
@@ -885,7 +885,7 @@ export default function AdminDialog({ open, onClose }) {
               </>
             ) : (
               <>
-                <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-4 py-3">
+                <header className="flex items-start justify-between gap-4 border-b border-line px-4 py-3">
                   <div>
                     <h2 id="admin-title" className="text-[13px] font-bold text-slate-800">
                       Login Admin
@@ -936,7 +936,7 @@ export default function AdminDialog({ open, onClose }) {
                     <p
                       id="admin-login-error"
                       role="alert"
-                      className="mt-2.5 rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-600"
+                      className="mt-2.5 rounded border border-danger-200 bg-danger-50 px-2.5 py-1.5 text-[11px] font-medium text-danger-600"
                     >
                       {loginError}
                     </p>

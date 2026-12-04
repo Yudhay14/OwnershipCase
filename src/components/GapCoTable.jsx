@@ -11,8 +11,8 @@ import { GAP_RESULT_KEYS, GAP_CO_KEY, GAP_STATUS_KEY } from "../utils/gapco.js";
 // Result GAP CO: kolom kuning dengan teks hijau / oranye / merah.
 const RESULT_TEXT_CLASS = {
   "Done CO": "text-success-700",
-  Inbound: "text-orange-700",
-  "Belum CO": "text-red-700",
+  Inbound: "text-warning-700",
+  "Belum CO": "text-danger-700",
 };
 
 const STATUS_VARIANT = {
@@ -22,8 +22,8 @@ const STATUS_VARIANT = {
 };
 
 const TH =
-  "sticky top-0 z-10 h-[40px] border-b border-line bg-[#E7EDF4] px-3 text-[12px] font-semibold text-[#1F4E79] whitespace-nowrap";
-const TD = "px-3 align-middle text-[12.5px] whitespace-nowrap";
+  "sticky top-0 z-10 h-[38px] border-b border-line bg-brand-50 px-3 text-[11px] font-semibold uppercase tracking-[0.04em] text-brand-700 whitespace-nowrap";
+const TD = "px-3 align-middle text-[12px] whitespace-nowrap";
 
 /** Header data GAP = kunci baris pertama tanpa kolom hasil tambahan. */
 export function gapBaseHeaders(rows) {
@@ -36,8 +36,8 @@ export default function GapCoTable({ rows }) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center rounded-md border border-line bg-white px-4 py-10 text-center">
         <div>
-          <p className="text-[13px] font-semibold text-ink">Tidak ada data GAP yang terbaca.</p>
-          <p className="mt-1 text-[11.5px] text-slate-500">
+          <p className="text-[12.5px] font-semibold text-ink">Tidak ada data GAP yang terbaca.</p>
+          <p className="mt-1 text-[11px] text-muted">
             Periksa file GAP Export yang diunggah, lalu proses ulang.
           </p>
         </div>
@@ -78,12 +78,12 @@ export default function GapCoTable({ rows }) {
             {rows.map((row, index) => (
               <tr
                 key={index}
-                className={`sd-row-in h-[46px] border-b border-line/70 transition-colors last:border-b-0 ${
-                  index % 2 === 1 ? "bg-slate-50/50 hover:bg-slate-100/60" : "bg-white hover:bg-slate-50"
+                className={`sd-row-in h-[44px] border-b border-line transition-colors last:border-b-0 ${
+                  index % 2 === 1 ? "bg-subtle hover:bg-brand-50/60" : "bg-white hover:bg-brand-50/60"
                 }`}
                 style={{ animationDelay: `${Math.min(index, 12) * 12}ms` }}
               >
-                <td className={`${TD} tnum text-right font-semibold text-slate-400`}>{index + 1}</td>
+                <td className={`${TD} tnum text-right font-medium text-slate-400`}>{index + 1}</td>
 
                 {baseHeaders.map((header) => (
                   <td key={header} className={`${TD} max-w-[260px] truncate text-slate-600`} title={String(row[header] ?? "")}>
@@ -101,7 +101,7 @@ export default function GapCoTable({ rows }) {
                   {String(row.Keterangan ?? "")}
                 </td>
 
-                <td className="bg-[#FFEB9C] px-3 text-center align-middle text-[12.5px] font-semibold">
+                <td className="bg-warning-50 px-3 text-center align-middle text-[12px] font-semibold">
                   <span className={RESULT_TEXT_CLASS[row[GAP_CO_KEY]] || "text-slate-700"}>
                     {row[GAP_CO_KEY]}
                   </span>
@@ -112,11 +112,11 @@ export default function GapCoTable({ rows }) {
         </table>
       </div>
 
-      <div className="flex shrink-0 items-center justify-between border-t border-line bg-[#EDF1F6] px-3 py-1.5">
-        <p className="tnum text-[11px] text-slate-500">
-          Menampilkan <span className="font-semibold text-slate-700">{rows.length}</span> baris
+      <div className="flex shrink-0 items-center justify-between border-t border-line bg-subtle px-3 py-2">
+        <p className="tnum text-[10.5px] text-muted">
+          Menampilkan <span className="font-semibold text-ink">{rows.length}</span> baris
         </p>
-        <p className="hidden text-[11px] text-slate-400 sm:block">
+        <p className="hidden text-[10.5px] text-muted sm:block">
           Data GAP ditampilkan apa adanya &middot; ditambah kolom Title WCT, Status, Keterangan, dan Result GAP CO
         </p>
       </div>

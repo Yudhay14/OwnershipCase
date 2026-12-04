@@ -1,24 +1,23 @@
 import { useRef } from "react";
 import { motion } from "framer-motion";
-import { Check, Loader2, RotateCcw, TriangleAlert, Upload } from "lucide-react";
+import { Check, FileSpreadsheet, Loader2, RotateCcw, TriangleAlert, Upload } from "lucide-react";
 
 /**
- * Satu field upload di control panel: judul bernomor, tombol Choose File,
- * status, nama file, dan baris info (sheet/kolom) jika ada.
+ * Satu field upload di control panel: judul bernomor, tombol pilih file,
+ * status, nama file, ukuran, dan baris info (jumlah baris) jika ada.
  * Parsing file tetap milik pemanggil.
  */
 
 const STATUS = {
-  idle: null,
-  processing: { label: "Processing", className: "text-steel-600", Icon: Loader2 },
-  ready: { label: "Loaded", className: "text-success-600", Icon: Check },
-  error: { label: "Error", className: "text-red-600", Icon: TriangleAlert },
+  processing: { label: "Membaca", className: "text-brand-700", Icon: Loader2 },
+  ready: { label: "Siap", className: "text-success-600", Icon: Check },
+  error: { label: "Gagal", className: "text-danger-600", Icon: TriangleAlert },
 };
 
 function formatSize(bytes) {
   if (!bytes) return "";
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -35,18 +34,22 @@ export default function FileField({
   const status = STATUS[file.status] || null;
   const StatusIcon = status?.Icon;
   const hasFile = Boolean(file.name);
+  const isReady = file.status === "ready";
 
   return (
     <div className="py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-700">
-          {index}. {title}
+        <p className="flex items-baseline gap-1.5 text-[12px] font-semibold text-ink">
+          <span className="tnum text-[11px] font-semibold text-muted">{index}.</span>
+          {title}
         </p>
         {status ? (
-          <span className={`flex items-center gap-1 text-[11px] font-semibold ${status.className}`}>
+          <span
+            className={`inline-flex items-center gap-1 text-[10.5px] font-semibold ${status.className}`}
+          >
             {StatusIcon ? (
               <StatusIcon
-                size={12}
+                size={11}
                 className={file.status === "processing" ? "animate-spin" : ""}
               />
             ) : null}
@@ -71,14 +74,14 @@ export default function FileField({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={file.status === "processing"}
-        className="focus-ring mt-2 flex h-[38px] w-full items-center justify-center gap-2 rounded-md border border-line bg-white text-[12.5px] font-semibold text-slate-700 transition-all duration-150 hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+        className="focus-ring mt-2 flex h-[36px] w-full items-center justify-center gap-2 rounded-md border border-line bg-white text-[11.5px] font-semibold text-ink transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
       >
         {file.status === "processing" ? (
-          <Loader2 size={14} className="animate-spin" />
+          <Loader2 size={13} className="animate-spin" />
         ) : (
-          <Upload size={14} />
+          <Upload size={13} strokeWidth={1.9} />
         )}
-        {hasFile ? "Ganti File" : "Choose File"}
+        {hasFile ? "Ganti file" : "Choose File"}
       </button>
 
       {hasFile ? (
@@ -86,19 +89,26 @@ export default function FileField({
           initial={{ opacity: 0, y: -2 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.18 }}
-          className="mt-1.5 flex items-start gap-1.5"
+          className={`mt-2 flex items-start gap-2 rounded-md border px-2 py-1.5 ${
+            isReady ? "border-line bg-subtle" : "border-line bg-white"
+          }`}
         >
+          <FileSpreadsheet
+            size={14}
+            strokeWidth={1.8}
+            className={`mt-0.5 shrink-0 ${isReady ? "text-success-600" : "text-muted"}`}
+          />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-medium text-slate-600" title={file.name}>
+            <p className="truncate text-[11px] font-medium text-ink" title={file.name}>
               {file.name}
             </p>
-            <p className="tnum text-[10.5px] text-slate-400">
+            <p className="tnum mt-0.5 text-[10px] text-muted">
               {[
                 formatSize(file.size),
-                file.status === "ready" && file.rows > 0 ? `${file.rows} baris` : null,
+                isReady && file.rows > 0 ? `${file.rows} baris` : null,
               ]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(" · ") || "Menunggu pembacaan"}
             </p>
           </div>
           <button
@@ -107,9 +117,9 @@ export default function FileField({
               onRemove();
               if (inputRef.current) inputRef.current.value = "";
             }}
-            className="focus-ring shrink-0 rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            className="focus-ring shrink-0 rounded p-1 text-muted transition-colors hover:bg-white hover:text-danger-600"
             aria-label={`Reset ${title}`}
-            title="Reset"
+            title="Reset file"
           >
             <RotateCcw size={12} />
           </button>

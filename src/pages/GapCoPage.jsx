@@ -12,12 +12,15 @@ export default function GapCoPage({ app }) {
 
   return (
     <div id="gapco-workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-[56px] shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-4 sm:px-5">
+      <header className="flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-line bg-white px-4 py-2.5 sm:px-5">
         <div className="min-w-0">
-          <h1 className="truncate text-[18px] font-bold leading-tight tracking-tight text-ink">
+          <p className="text-[9.5px] font-semibold uppercase tracking-[0.12em] text-muted">
+            CO System
+          </p>
+          <h1 className="mt-0.5 truncate text-[17px] font-semibold leading-tight tracking-tight text-ink">
             GAP CO
           </h1>
-          <p className="truncate text-[11px] leading-tight text-slate-500">
+          <p className="truncate text-[11px] leading-tight text-muted">
             Validasi CO hasil export Ownership Digital terhadap file SC &amp; WCT
           </p>
         </div>
@@ -37,8 +40,8 @@ export default function GapCoPage({ app }) {
               items={[
                 { label: "Total GAP", value: counts.total },
                 { label: "Done CO", value: counts.done, valueClass: "text-success-600" },
-                { label: "Belum CO", value: counts.belum, valueClass: "text-amber-600" },
-                { label: "CO Tidak Sesuai", value: counts.tidak, valueClass: "text-red-600" },
+                { label: "Belum CO", value: counts.belum, valueClass: "text-warning-600" },
+                { label: "CO Tidak Sesuai", value: counts.tidak, valueClass: "text-danger-600" },
               ]}
             />
 

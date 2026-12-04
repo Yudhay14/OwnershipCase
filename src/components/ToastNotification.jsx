@@ -15,21 +15,21 @@ const TONES = {
   },
   warning: {
     icon: AlertTriangle,
-    wrap: "border-amber-200 bg-white",
-    bar: "bg-amber-500",
-    iconClass: "text-amber-600",
+    wrap: "border-warning-200 bg-white",
+    bar: "bg-warning-500",
+    iconClass: "text-warning-600",
   },
   danger: {
     icon: XCircle,
-    wrap: "border-red-200 bg-white",
-    bar: "bg-red-600",
-    iconClass: "text-red-600",
+    wrap: "border-danger-200 bg-white",
+    bar: "bg-danger-500",
+    iconClass: "text-danger-600",
   },
   info: {
     icon: Info,
-    wrap: "border-steel-100 bg-white",
-    bar: "bg-steel-600",
-    iconClass: "text-steel-600",
+    wrap: "border-brand-100 bg-white",
+    bar: "bg-brand-600",
+    iconClass: "text-brand-600",
   },
 };
 
@@ -54,7 +54,7 @@ export default function ToastNotification({ toasts, onDismiss }) {
             >
               <span className={`absolute inset-y-0 left-0 w-0.5 ${tone.bar}`} />
               <Icon size={15} className={`mt-0.5 shrink-0 ${tone.iconClass}`} />
-              <p className="flex-1 text-[11.5px] font-medium leading-relaxed text-slate-700">
+              <p className="flex-1 text-[11.5px] font-medium leading-relaxed text-ink">
                 {toast.message}
               </p>
               <button

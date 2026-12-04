@@ -1,6 +1,7 @@
 import { Download, Eye, HelpCircle, History, Loader2, Shuffle } from "lucide-react";
 import FileField from "./FileField.jsx";
 import DateFilter from "./DateFilter.jsx";
+import { LogoMark } from "./Logo.jsx";
 import { APP_AUTHOR, APP_VERSION, APP_YEAR } from "../config/app.js";
 import { SITE_LABELS } from "../utils/sites.js";
 
@@ -14,7 +15,10 @@ import { SITE_LABELS } from "../utils/sites.js";
  */
 
 const BUTTON_BASE =
-  "focus-ring inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-md px-3 text-[12px] font-bold uppercase tracking-[0.05em] transition-all duration-150 hover:-translate-y-px active:translate-y-0 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 disabled:hover:translate-y-0";
+  "focus-ring inline-flex h-[40px] w-full items-center justify-center gap-2 rounded-md border px-3 text-[11.5px] font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:border-line disabled:bg-slate-50 disabled:text-slate-400";
+
+const PRIMARY = `${BUTTON_BASE} border-brand-600 bg-brand-600 text-white hover:border-brand-700 hover:bg-brand-700`;
+const SECONDARY = `${BUTTON_BASE} border-line bg-white text-ink hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700`;
 
 export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
   const {
@@ -40,19 +44,19 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
   return (
     <aside
       id="control-panel"
-      className="sd-scroll flex w-full flex-col border-b border-line bg-surface lg:h-full lg:w-[304px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r"
+      className="sd-scroll flex w-full flex-col border-b border-line bg-white lg:h-full lg:w-[304px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r"
     >
       {/* Brand */}
-      <div className="sticky top-0 z-10 flex items-center gap-2.5 border-b border-line bg-brand-50 px-4 py-4">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-600 text-[11px] font-bold tracking-tight text-white">
-          OD
-        </span>
+      <div className="sticky top-0 z-10 flex items-center gap-2.5 border-b border-line bg-white px-4 py-3.5">
+        <LogoMark size={26} className="shrink-0 text-brand-800" />
         <div className="min-w-0">
-          <p className="truncate text-[14px] font-bold leading-tight text-brand-800">
+          <p className="truncate text-[13px] font-semibold leading-tight text-ink">
             Penarikan CO
           </p>
-          <p className="mt-0.5 text-[10px] leading-tight text-slate-500">
-            Site {SITE_LABELS[site]} &middot; CRM / SCH / WCT
+          <p className="mt-0.5 flex items-center gap-1 text-[10.5px] leading-tight text-muted">
+            Site <span className="font-semibold text-brand-700">{SITE_LABELS[site]}</span>
+            <span className="text-line">|</span>
+            CRM / SCH / WCT
           </p>
         </div>
       </div>
@@ -85,8 +89,9 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
         />
 
         <div className="py-3.5">
-          <p className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-700">
-            4. Filter Tanggal Log
+          <p className="flex items-baseline gap-1.5 text-[12px] font-semibold text-ink">
+            <span className="tnum text-[11px] font-semibold text-muted">4.</span>
+            Filter Tanggal Log
           </p>
           <div className="mt-2.5">
             <DateFilter
@@ -96,9 +101,9 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
               onDate2Change={setDate2}
             />
           </div>
-          <p className="mt-2 text-[10.5px] leading-relaxed text-slate-400">
+          <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
             File CRM, SCH, dan WCT diproses untuk site{" "}
-            <span className="font-semibold text-slate-500">{SITE_LABELS[site]}</span> saja.
+            <span className="font-semibold text-ink">{SITE_LABELS[site]}</span> saja.
           </p>
         </div>
       </div>
@@ -106,7 +111,7 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
       {/* Tombol */}
       <div className="space-y-2 border-t border-line px-4 py-3.5">
         {isParsing ? (
-          <p className="flex items-center gap-1.5 rounded border border-steel-100 bg-steel-50 px-2.5 py-1.5 text-[10.5px] font-medium text-steel-700">
+          <p className="flex items-center gap-1.5 rounded-md border border-brand-100 bg-brand-50 px-2.5 py-1.5 text-[10.5px] font-medium text-brand-700">
             <Loader2 size={12} className="animate-spin" />
             Membaca file, mohon tunggu...
           </p>
@@ -116,13 +121,9 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
           type="button"
           onClick={runProcessing}
           disabled={!canProcess || isProcessing || isParsing}
-          className={`${BUTTON_BASE} bg-brand-600 text-white hover:bg-brand-700`}
+          className={PRIMARY}
         >
-          {isProcessing ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : (
-            <Eye size={14} />
-          )}
+          {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
           1. Munculkan Data
         </button>
 
@@ -130,7 +131,7 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
           type="button"
           onClick={runDistribution}
           disabled={!hasRows || isProcessing || isParsing}
-          className={`${BUTTON_BASE} bg-amber-500 text-white hover:bg-amber-600`}
+          className={SECONDARY}
         >
           <Shuffle size={14} />
           2. Bagi Checker
@@ -140,17 +141,17 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
           type="button"
           onClick={runExport}
           disabled={!hasRows || isProcessing || isParsing}
-          className={`${BUTTON_BASE} bg-steel-600 text-white hover:bg-steel-700`}
+          className={SECONDARY}
         >
           <Download size={14} />
           3. Export Excel
         </button>
 
-        <div className="flex items-center gap-1 pt-1">
+        <div className="flex items-center gap-1 pt-0.5">
           <button
             type="button"
             onClick={onOpenHelp}
-            className="focus-ring flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
+            className="focus-ring flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
           >
             <HelpCircle size={13} />
             Bantuan
@@ -158,14 +159,14 @@ export default function LeftPanel({ app, onOpenHelp, onOpenHistory }) {
           <button
             type="button"
             onClick={onOpenHistory}
-            className="focus-ring flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-semibold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700"
+            className="focus-ring flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-[11px] font-medium text-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
           >
             <History size={13} />
             Riwayat
           </button>
         </div>
 
-        <p className="pt-1 text-center text-[10px] leading-relaxed text-slate-400">
+        <p className="pt-0.5 text-center text-[10px] leading-relaxed text-muted">
           &copy; {APP_YEAR} {APP_AUTHOR} &middot; Versi {APP_VERSION}
         </p>
       </div>

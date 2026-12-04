@@ -22,19 +22,19 @@ export default function SiteTabs({ site, onChange, counts, size = "sm", idPrefix
             role="tab"
             aria-selected={active}
             onClick={() => onChange(id)}
-            className={`focus-ring inline-flex items-center gap-1.5 rounded-[4px] px-2.5 font-bold uppercase tracking-[0.05em] transition-colors ${
-              size === "sm" ? "py-1.5 text-[10.5px]" : "py-2 text-[11.5px]"
+            className={`focus-ring inline-flex items-center gap-1.5 rounded font-semibold uppercase tracking-[0.05em] transition-colors ${
+              size === "sm" ? "px-2.5 py-1.5 text-[10.5px]" : "px-3 py-2 text-[11px]"
             } ${
               active
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+                ? "bg-brand-600 text-white"
+                : "text-muted hover:bg-brand-50 hover:text-brand-700"
             }`}
           >
             {SITE_LABELS[id]}
             {count > 0 ? (
               <span
-                className={`tnum rounded px-1 py-0.5 text-[9.5px] font-bold ${
-                  active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                className={`tnum rounded px-1 py-0.5 text-[9.5px] font-semibold ${
+                  active ? "bg-white/20 text-white" : "bg-canvas text-muted"
                 }`}
               >
                 {count}
